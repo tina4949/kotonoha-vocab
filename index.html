@@ -813,6 +813,15 @@
         const DEFAULT_GEMINI_API_KEY = '';
         const CUSTOM_VAULT_STORAGE = 'kotonoha_custom_vault_id';
         const CUSTOM_FIREBASE_STORAGE = 'kotonoha_custom_firebase_config';
+        const DEFAULT_FIREBASE_CONFIG = {
+            apiKey: "AIzaSyAXFZevRaJu8pODdXJSBCdJuxBtLikdeoI",
+            authDomain: "japanese-e0cd3.firebaseapp.com",
+            projectId: "japanese-e0cd3",
+            storageBucket: "japanese-e0cd3.firebasestorage.app",
+            messagingSenderId: "654891936007",
+            appId: "1:654891936007:web:81eaa7060bdc34d8e67da2",
+            measurementId: "G-QC03SHM72R"
+        };
 
         const defaultData = {
             decks: [
@@ -988,6 +997,8 @@
                     firebaseConfig = JSON.parse(savedCustomConfig);
                 } else if (typeof __firebase_config !== 'undefined' && __firebase_config) {
                     firebaseConfig = typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config;
+                } else if (DEFAULT_FIREBASE_CONFIG && DEFAULT_FIREBASE_CONFIG.apiKey) {
+                    firebaseConfig = DEFAULT_FIREBASE_CONFIG;
                 }
                 if (!firebaseConfig || !firebaseConfig.apiKey) {
                     updateCloudBadge(false, '本機記憶');
