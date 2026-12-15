@@ -629,6 +629,15 @@
                             <button type="button" onclick="bindSyncCode()" class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 text-xs font-semibold transition-colors shrink-0">綁定</button>
                         </div>
                     </div>
+
+                    <div class="pt-2 border-t border-slate-200/80 space-y-1.5">
+                        <div class="flex items-center justify-between">
+                            <label class="block text-xs font-semibold text-slate-600">自訂 Firebase 設定 (GitHub Pages 專用)</label>
+                            <button type="button" onclick="clearCustomFirebaseConfig()" id="btn-clear-fb-config" class="hidden text-[11px] text-rose-500 hover:text-rose-700 font-medium">清除設定</button>
+                        </div>
+                        <textarea id="input-firebase-config" rows="3" placeholder='貼上 Firebase 的 firebaseConfig 物件，例如：&#10;{"apiKey":"AIza...","authDomain":"...","projectId":"..."}' class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-[11px] font-mono focus:outline-none focus:ring-2 focus:ring-slate-900"></textarea>
+                        <p class="text-[11px] text-slate-400">支援直接貼上整段 <code class="bg-slate-200/60 px-1 rounded">const firebaseConfig = {...};</code> 或 JSON 格式，儲存後自動連線雲端。</p>
+                    </div>
                 </div>
 
                 <!-- Gemini API Key 設定 -->
@@ -803,6 +812,7 @@
         const GEMINI_KEY_STORAGE = 'kotonoha_gemini_api_key';
         const DEFAULT_GEMINI_API_KEY = '';
         const CUSTOM_VAULT_STORAGE = 'kotonoha_custom_vault_id';
+        const CUSTOM_FIREBASE_STORAGE = 'kotonoha_custom_firebase_config';
 
         const defaultData = {
             decks: [
@@ -947,10 +957,36 @@
             });
         }
 
+        function parseFirebaseConfigInput(rawText) {
+            if (!rawText || !rawText.trim()) return null;
+            let cleaned = rawText.trim();
+            // 擷取大括號 {...} 內的設定區塊（支援直接貼上 const firebaseConfig = { ... };）
+            const startIdx = cleaned.indexOf('{');
+            const endIdx = cleaned.lastIndexOf('}');
+            if (startIdx === -1 || endIdx === -1 || endIdx <= startIdx) {
+                throw new Error('找不到有效的 { ... } 設定區塊');
+            }
+            cleaned = cleaned.slice(startIdx, endIdx + 1);
+            // 移除單行註解並替無引號的 key 補上雙引號、移除尾隨逗號
+            cleaned = cleaned
+                .replace(/\/\/.*$/gm, '')
+                .replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":')
+                .replace(/'/g, '"')
+                .replace(/,\s*}/g, '}');
+            const parsed = JSON.parse(cleaned);
+            if (!parsed.apiKey || !parsed.projectId) {
+                throw new Error('設定中缺少 apiKey 或 projectId');
+            }
+            return parsed;
+        }
+
         async function initCloudStorage() {
             try {
                 let firebaseConfig = null;
-                if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                const savedCustomConfig = localStorage.getItem(CUSTOM_FIREBASE_STORAGE);
+                if (savedCustomConfig) {
+                    firebaseConfig = JSON.parse(savedCustomConfig);
+                } else if (typeof __firebase_config !== 'undefined' && __firebase_config) {
                     firebaseConfig = typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config;
                 }
                 if (!firebaseConfig || !firebaseConfig.apiKey) {
@@ -990,6 +1026,15 @@
             if (keyInput) {
                 keyInput.value = localStorage.getItem(GEMINI_KEY_STORAGE) || '';
             }
+            const fbInput = document.getElementById('input-firebase-config');
+            const clearFbBtn = document.getElementById('btn-clear-fb-config');
+            const savedFb = localStorage.getItem(CUSTOM_FIREBASE_STORAGE) || '';
+            if (fbInput) {
+                fbInput.value = savedFb;
+            }
+            if (clearFbBtn) {
+                clearFbBtn.classList.toggle('hidden', !savedFb);
+            }
             const syncCodeInput = document.getElementById('display-sync-code');
             const currentVault = activeVaultId || localStorage.getItem(CUSTOM_VAULT_STORAGE) || currentUser?.uid || 'local-device';
             if (syncCodeInput) {
@@ -997,26 +1042,31 @@
             }
 
             const badge = document.getElementById('settings-auth-badge');
-            const info = document.getElementById('settings-cloud-info');
+            const cloudInfo = document.getElementById('settings-cloud-info');
             const authArea = document.getElementById('google-auth-area');
 
-            if (isCloudConnected) {
-                badge.className = 'text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-semibold';
-                badge.textContent = '☁️ 雲端已連線';
-                info.textContent = currentUser && !currentUser.isAnonymous
-                    ? `已登入 Google 帳號：${currentUser.email || '已連結'}`
-                    : '目前已啟用雲端匿名保險箱，複製下方代碼即可跨裝置同步。';
+            if (isCloudConnected && fbAuth) {
+                badge.className = 'text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold';
+                badge.textContent = '已連線雲端';
+                if (currentUser && !currentUser.isAnonymous && currentUser.email) {
+                    cloudInfo.textContent = `已登入 Google 帳號 (${currentUser.email})，單字庫自動跨裝置即時同步。`;
+                    authArea.innerHTML = `
+                        <button type="button" onclick="logoutGoogle()" class="w-full py-2 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-colors">
+                            登出 Google 帳號
+                        </button>
+                    `;
+                } else {
+                    cloudInfo.textContent = '目前使用裝置匿名雲端連線，可登入 Google 帳號或透過下方同步代碼互通資料。';
+                    authArea.innerHTML = `
+                        <button type="button" onclick="loginWithGoogle()" class="w-full py-2 px-3 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold transition-colors flex items-center justify-center gap-2">
+                            <span>使用 Google 帳號登入同步</span>
+                        </button>
+                    `;
+                }
             } else {
                 badge.className = 'text-[11px] px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-600 font-medium';
-                badge.textContent = '📱 本機儲存中';
-                info.textContent = '目前資料儲存在此瀏覽器，建議定期使用「匯出」備份。';
-            }
-
-            if (fbAuth && currentUser && !currentUser.isAnonymous) {
-                authArea.innerHTML = `<button type="button" onclick="logoutGoogle()" class="w-full py-2 px-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-colors">登出 Google 帳號</button>`;
-            } else if (fbAuth) {
-                authArea.innerHTML = `<button type="button" onclick="loginWithGoogle()" class="w-full py-2 px-3 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 text-xs font-semibold transition-colors flex items-center justify-center gap-1.5"><span>使用 Google 帳號登入同步</span></button>`;
-            } else {
+                badge.textContent = '本機儲存中';
+                cloudInfo.textContent = '目前資料儲存在此瀏覽器本機。貼上自訂 Firebase 設定即可啟用跨裝置雲端同步。';
                 authArea.innerHTML = '';
             }
 
@@ -1024,22 +1074,68 @@
         }
 
         async function loginWithGoogle() {
-            if (!fbAuth) return;
+            if (!fbAuth) {
+                showToast('請先貼上並儲存有效的 Firebase 設定');
+                return;
+            }
             try {
                 const provider = new GoogleAuthProvider();
                 const result = await signInWithPopup(fbAuth, provider);
-                if (result.user) {
+                if (result?.user) {
                     localStorage.removeItem(CUSTOM_VAULT_STORAGE);
                     attachVaultListener(result.user.uid);
-                    showToast('✅ 已登入 Google 帳號並同步雲端單字庫！');
+                    showToast('✅ 已登入 Google 帳號並同步資料');
                     openSettingsModal();
                 }
             } catch (err) {
-                if (err.code === 'auth/unauthorized-domain') {
-                    showToast(`此網域 (${window.location.hostname}) 尚未在 Firebase 授權，請改用下方「同步代碼」跨裝置同步！`);
-                } else {
-                    showToast('Google 登入未完成，您可直接使用下方同步代碼');
+                console.error('Google 登入失敗:', err);
+                showToast(`Google 登入失敗：${err.message || '請確認 Firebase 已授權此網域'}`);
+            }
+        }
+
+        function clearCustomFirebaseConfig() {
+            localStorage.removeItem(CUSTOM_FIREBASE_STORAGE);
+            const fbInput = document.getElementById('input-firebase-config');
+            if (fbInput) fbInput.value = '';
+            showToast('已清除自訂 Firebase 設定，重新整理後生效');
+            setTimeout(() => location.reload(), 800);
+        }
+
+        function saveSettings() {
+            const keyVal = document.getElementById('input-gemini-key').value.trim();
+            if (keyVal) {
+                localStorage.setItem(GEMINI_KEY_STORAGE, keyVal);
+            } else {
+                localStorage.removeItem(GEMINI_KEY_STORAGE);
+            }
+
+            const fbRaw = document.getElementById('input-firebase-config')?.value.trim() || '';
+            const prevFb = localStorage.getItem(CUSTOM_FIREBASE_STORAGE) || '';
+            let needReload = false;
+
+            if (fbRaw) {
+                try {
+                    const parsedConfig = parseFirebaseConfigInput(fbRaw);
+                    const serialized = JSON.stringify(parsedConfig);
+                    if (serialized !== prevFb) {
+                        localStorage.setItem(CUSTOM_FIREBASE_STORAGE, serialized);
+                        needReload = true;
+                    }
+                } catch (err) {
+                    showToast(`Firebase 設定格式錯誤：${err.message}`);
+                    return;
                 }
+            } else if (prevFb) {
+                localStorage.removeItem(CUSTOM_FIREBASE_STORAGE);
+                needReload = true;
+            }
+
+            closeModal('modal-settings');
+            if (needReload) {
+                showToast('☁️ 已儲存 Firebase 設定，正在重新連線雲端...');
+                setTimeout(() => location.reload(), 700);
+            } else {
+                showToast('✅ 設定已儲存');
             }
         }
 
@@ -1081,17 +1177,6 @@
             } else {
                 showToast('已儲存同步代碼（需在連線雲端環境生效）');
             }
-        }
-
-        function saveSettings() {
-            const keyVal = document.getElementById('input-gemini-key').value.trim();
-            if (keyVal) {
-                localStorage.setItem(GEMINI_KEY_STORAGE, keyVal);
-            } else {
-                localStorage.removeItem(GEMINI_KEY_STORAGE);
-            }
-            closeModal('modal-settings');
-            showToast('✅ 設定已儲存');
         }
 
         // ==========================================
@@ -2432,6 +2517,7 @@
             logoutGoogle,
             copySyncCode,
             bindSyncCode,
+            clearCustomFirebaseConfig,
             saveSettings,
             switchReportTab,
             changeReportMonth,
