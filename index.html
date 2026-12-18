@@ -466,13 +466,13 @@
             <div class="space-y-3">
                 <div>
                     <div class="flex items-center justify-between mb-1">
-                        <label class="block text-xs font-semibold text-slate-600">日文單字 *</label>
+                        <label class="block text-xs font-semibold text-slate-600">日文單字（或輸入假名/中文）*</label>
                         <button type="button" id="btn-ai-autofill" onclick="autoFillWordWithAi()" class="text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 px-3 py-1 rounded-lg transition-all flex items-center gap-1 active:scale-95">
                             <i data-lucide="wand-2" class="w-3.5 h-3.5"></i>
                             <span>✨ AI 智慧填寫</span>
                         </button>
                     </div>
-                    <input type="text" id="input-word-jp" placeholder="輸入日文後點 AI 填寫，如：図書館" class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm font-jp focus:outline-none focus:ring-2 focus:ring-slate-900">
+                    <input type="text" id="input-word-jp" placeholder="輸入漢字、假名或中文後點 AI 填寫" class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm font-jp focus:outline-none focus:ring-2 focus:ring-slate-900">
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
@@ -493,6 +493,10 @@
                             <option value="其他">其他</option>
                         </select>
                     </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">ます形 (動詞禮貌形，選填)</label>
+                    <input type="text" id="input-word-masu" placeholder="例如：食べます / のみます" class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm font-jp focus:outline-none focus:ring-2 focus:ring-slate-900">
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-slate-600 mb-1">中文意思 *</label>
@@ -830,8 +834,8 @@
                     name: '日常基礎與生活單字',
                     description: '適合初學者的日常高頻單字與動詞練習',
                     words: [
-                        { id: 'w-1', jp: '食べる', kana: 'たべる', pos: '二類動詞', meaning: '吃', example: '朝ごはんを食べます。(吃早餐。)', starred: true, correctCount: 0, wrongCount: 0, streak: 0, lastReviewedAt: 0 },
-                        { id: 'w-2', jp: '飲む', kana: 'のむ', pos: '一類動詞', meaning: '喝', example: '毎日水を飲みます。(每天喝水。)', starred: false, correctCount: 0, wrongCount: 0, streak: 0, lastReviewedAt: 0 },
+                        { id: 'w-1', jp: '食べる', kana: 'たべる', masu: '食べます', pos: '二類動詞', meaning: '吃', example: '朝ごはんを食べます。(吃早餐。)', starred: true, correctCount: 0, wrongCount: 0, streak: 0, lastReviewedAt: 0 },
+                        { id: 'w-2', jp: '飲む', kana: 'のむ', masu: '飲みます', pos: '一類動詞', meaning: '喝', example: '毎日水を飲みます。(每天喝水。)', starred: false, correctCount: 0, wrongCount: 0, streak: 0, lastReviewedAt: 0 },
                         { id: 'w-3', jp: '図書館', kana: 'としょかん', pos: '名詞', meaning: '圖書館', example: '図書館で日本語を勉強します。(在圖書館讀日文。)', starred: true, correctCount: 0, wrongCount: 0, streak: 0, lastReviewedAt: 0 },
                         { id: 'w-4', jp: '美味しい', kana: 'おいしい', pos: 'い形容詞', meaning: '好吃的、美味的', example: 'このラーメンはとても美味しいです。(這碗拉麵非常好吃。)', starred: false, correctCount: 0, wrongCount: 0, streak: 0, lastReviewedAt: 0 },
                         { id: 'w-5', jp: '静か', kana: 'しずか', pos: 'な形容詞', meaning: '安靜的', example: '夜は町がとても静かです。(晚上城鎮非常安靜。)', starred: false, correctCount: 0, wrongCount: 0, streak: 0, lastReviewedAt: 0 }
@@ -1706,7 +1710,7 @@
                     if (masteryFilter === 'mastered' && st !== 'mastered') return false;
                 }
                 if (keyword) {
-                    const hay = `${w.jp} ${w.kana || ''} ${w.meaning} ${w.example || ''}`.toLowerCase();
+                    const hay = `${w.jp} ${w.kana || ''} ${w.masu || ''} ${w.meaning} ${w.example || ''}`.toLowerCase();
                     if (!hay.includes(keyword)) return false;
                 }
                 return true;
@@ -1733,6 +1737,7 @@
                                 <i data-lucide="volume-2" class="w-3.5 h-3.5"></i>
                             </button>
                             ${w.pos ? `<span class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">${escapeHtml(w.pos)}</span>` : ''}
+                            ${w.masu ? `<span class="text-[11px] font-medium font-jp px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200/70">ます形：${escapeHtml(w.masu)}</span>` : ''}
                             ${getMasteryBadgeHtml(w)}
                         </div>
                         <div class="text-sm font-medium text-slate-800 ${hideMeaningMode ? 'blur-xs select-none cursor-pointer' : ''}" onclick="if(this.classList.contains('blur-xs')) this.classList.remove('blur-xs')">
@@ -1804,6 +1809,7 @@
                 document.getElementById('modal-word-title').textContent = '編輯日文單字';
                 document.getElementById('input-word-jp').value = w.jp || '';
                 document.getElementById('input-word-kana').value = w.kana || '';
+                document.getElementById('input-word-masu').value = w.masu || '';
                 document.getElementById('input-word-pos').value = w.pos || '';
                 document.getElementById('input-word-meaning').value = w.meaning || '';
                 document.getElementById('input-word-example').value = w.example || '';
@@ -1811,6 +1817,7 @@
                 document.getElementById('modal-word-title').textContent = '新增日文單字';
                 document.getElementById('input-word-jp').value = '';
                 document.getElementById('input-word-kana').value = '';
+                document.getElementById('input-word-masu').value = '';
                 document.getElementById('input-word-pos').value = '';
                 document.getElementById('input-word-meaning').value = '';
                 document.getElementById('input-word-example').value = '';
@@ -1860,9 +1867,13 @@
 
         async function autoFillWordWithAi() {
             const jpInput = document.getElementById('input-word-jp');
-            const jpWord = jpInput.value.trim();
-            if (!jpWord) {
-                showToast('請先輸入日文單字再點擊 AI 智慧填寫');
+            const kanaInput = document.getElementById('input-word-kana');
+            const meaningInput = document.getElementById('input-word-meaning');
+
+            // 支援從「日文單字」、「讀音(假名)」或「中文意思」任一欄位讀取查詢詞
+            const queryWord = jpInput.value.trim() || kanaInput.value.trim() || meaningInput.value.trim();
+            if (!queryWord) {
+                showToast('請先輸入日文漢字、假名或中文再點擊 AI 智慧填寫');
                 jpInput.focus();
                 return;
             }
@@ -1877,7 +1888,13 @@
                 const payload = {
                     contents: [{
                         parts: [{
-                            text: `請解析這個日文單字：「${jpWord}」，並以繁體中文提供它的平假名讀音、詞性（請從：名詞、一類動詞、二類動詞、三類動詞、い形容詞、な形容詞、副詞、其他 中擇一）、簡明繁體中文意思，以及一句自然實用的日文例句（格式為：日文例句。(繁體中文翻譯。)）。`
+                            text: `你是一位日語辭典專家。使用者輸入了：「${queryWord}」（這可能是日文漢字、平假名/片假名，或繁體中文意思）。請判斷它對應的最常用標準日文單字，並以 JSON 回傳：
+1. jp：標準日文單字寫法（若有常用漢字請包含漢字，例如輸入「としょかん」或「圖書館」時，回傳「図書館」）。
+2. kana：平假名讀音（若該詞為外來語則回傳片假名）。
+3. masu：若該單字為動詞，請提供對應的「ます形」（例如「食べます」「飲みます」）；若非動詞請回傳空字串 ""。
+4. pos：詞性（請從：名詞、一類動詞、二類動詞、三類動詞、い形容詞、な形容詞、副詞、其他 中擇一）。
+5. meaning：簡明繁體中文意思。
+6. example：一句自然實用的日文例句（格式為：日文例句。(繁體中文翻譯。)）。`
                         }]
                     }],
                     generationConfig: {
@@ -1885,12 +1902,14 @@
                         responseSchema: {
                             type: 'OBJECT',
                             properties: {
+                                jp: { type: 'STRING' },
                                 kana: { type: 'STRING' },
+                                masu: { type: 'STRING' },
                                 pos: { type: 'STRING' },
                                 meaning: { type: 'STRING' },
                                 example: { type: 'STRING' }
                             },
-                            required: ['kana', 'pos', 'meaning', 'example']
+                            required: ['jp', 'kana', 'masu', 'pos', 'meaning', 'example']
                         }
                     }
                 };
@@ -1900,13 +1919,15 @@
                 if (!text) throw new Error('AI 未回傳有效內容');
 
                 const parsed = JSON.parse(text);
-                if (parsed.kana) document.getElementById('input-word-kana').value = parsed.kana;
+                if (parsed.jp) jpInput.value = parsed.jp;
+                if (parsed.kana) kanaInput.value = parsed.kana;
+                document.getElementById('input-word-masu').value = parsed.masu || '';
                 if (parsed.pos) {
                     const posSelect = document.getElementById('input-word-pos');
                     const validOptions = Array.from(posSelect.options).map(o => o.value);
                     posSelect.value = validOptions.includes(parsed.pos) ? parsed.pos : '其他';
                 }
-                if (parsed.meaning) document.getElementById('input-word-meaning').value = parsed.meaning;
+                if (parsed.meaning) meaningInput.value = parsed.meaning;
                 if (parsed.example) document.getElementById('input-word-example').value = parsed.example;
 
                 showToast('✨ AI 已自動補全單字資訊！');
@@ -1965,6 +1986,7 @@
 
             const jp = document.getElementById('input-word-jp').value.trim();
             const kana = document.getElementById('input-word-kana').value.trim();
+            const masu = document.getElementById('input-word-masu').value.trim();
             const pos = document.getElementById('input-word-pos').value;
             const meaning = document.getElementById('input-word-meaning').value.trim();
             const example = document.getElementById('input-word-example').value.trim();
@@ -1979,6 +2001,7 @@
                 if (word) {
                     word.jp = jp;
                     word.kana = kana;
+                    word.masu = masu;
                     word.pos = pos;
                     word.meaning = meaning;
                     word.example = example;
@@ -1989,6 +2012,7 @@
                     id: 'w-' + Date.now(),
                     jp,
                     kana,
+                    masu,
                     pos,
                     meaning,
                     example,
@@ -2064,6 +2088,7 @@
                             id: 'w-' + Date.now() + '-' + idx + '-' + wIdx,
                             jp: String(w.jp || '').trim(),
                             kana: String(w.kana || '').trim(),
+                            masu: String(w.masu || '').trim(),
                             pos: String(w.pos || '').trim(),
                             meaning: String(w.meaning || '').trim(),
                             example: String(w.example || '').trim(),
