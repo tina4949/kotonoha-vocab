@@ -97,6 +97,10 @@
                 <button onclick="switchView('decks')" class="px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors">
                     單字本
                 </button>
+                <button onclick="openTranslateModal()" class="px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors flex items-center gap-1.5" title="中文句子翻日文並拆解單字">
+                    <i data-lucide="languages" class="w-4 h-4 text-slate-700"></i>
+                    <span>AI 翻譯</span>
+                </button>
                 <button onclick="openQuizSetupModal()" id="nav-quiz" class="px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors flex items-center gap-1.5">
                     <i data-lucide="sparkles" class="w-4 h-4 text-slate-700"></i>
                     <span>隨機測驗</span>
@@ -116,6 +120,9 @@
 
             <!-- 手機版頂部右側精簡按鈕 -->
             <div class="flex sm:hidden items-center gap-1.5">
+                <button onclick="openTranslateModal()" class="p-2 rounded-xl text-slate-600 hover:bg-slate-100 active:scale-95 transition-transform" title="AI 翻譯與抓單字">
+                    <i data-lucide="languages" class="w-4 h-4"></i>
+                </button>
                 <button onclick="dailyCheckIn()" class="px-2.5 py-1.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200/70 text-xs font-semibold flex items-center gap-1 active:scale-95 transition-transform">
                     <span>🔥</span>
                     <span id="mobile-streak-badge">0天</span>
@@ -804,6 +811,71 @@
         </div>
     </div>
 
+    <!-- 彈窗 6：AI 中文翻譯與單字拆解 -->
+    <div id="modal-translate" class="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-50 hidden items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white rounded-t-3xl sm:rounded-3xl max-w-xl w-full p-5 sm:p-6 shadow-xl space-y-4 max-h-[92vh] overflow-y-auto pb-safe">
+            <div class="w-10 h-1 bg-slate-200 rounded-full mx-auto sm:hidden"></div>
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div class="flex items-center gap-2">
+                    <div class="w-8 h-8 rounded-xl bg-slate-900 text-white flex items-center justify-center">
+                        <i data-lucide="languages" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base sm:text-lg font-bold text-slate-900">AI 翻譯與單字拆解</h3>
+                        <p class="text-[11px] text-slate-400">輸入中文句子，點擊拆解出的單字即可加入單字本</p>
+                    </div>
+                </div>
+                <button onclick="closeModal('modal-translate')" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-xl hover:bg-slate-100">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="space-y-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">輸入中文句子</label>
+                    <textarea id="input-translate-zh" rows="2" placeholder="例如：我明天想去圖書館看書。" class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"></textarea>
+                </div>
+
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 flex-1 min-w-0">
+                        <label class="text-xs font-semibold text-slate-500 shrink-0">加入至：</label>
+                        <select id="translate-target-deck" class="flex-1 min-w-0 px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-900">
+                            <!-- 由 JS 動態填入單字本 -->
+                        </select>
+                    </div>
+                    <button type="button" id="btn-run-translate" onclick="runAiTranslate()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 shrink-0 active:scale-95">
+                        <i data-lucide="sparkles" class="w-4 h-4"></i>
+                        <span>翻譯並拆解</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 翻譯結果區塊 -->
+            <div id="translate-result-area" class="hidden space-y-4 pt-2 border-t border-slate-100">
+                <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[11px] font-semibold text-slate-400">日文翻譯</span>
+                        <button type="button" onclick="speakTranslatedSentence()" class="p-1.5 rounded-full bg-white border border-slate-200 text-slate-600 hover:bg-slate-100" title="播放整句發音">
+                            <i data-lucide="volume-2" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </div>
+                    <div id="translate-result-jp" class="text-lg sm:text-xl font-bold font-jp text-slate-900 leading-relaxed"></div>
+                    <div id="translate-result-kana" class="text-xs sm:text-sm text-slate-500 font-jp"></div>
+                </div>
+
+                <div class="space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold text-slate-700">點擊單字一鍵加入單字本</span>
+                        <span class="text-[11px] text-slate-400">可點擊多個單字</span>
+                    </div>
+                    <div id="translate-words-grid" class="flex flex-wrap gap-2">
+                        <!-- 由 JS 動態渲染可點擊的單字標籤 -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- 訊息提示 Toast（手機版避開底部導覽列） -->
     <div id="toast" class="fixed bottom-20 sm:bottom-6 inset-x-4 sm:inset-x-auto sm:right-6 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-lg text-xs sm:text-sm font-medium transform translate-y-24 opacity-0 transition-all duration-300 z-50 flex items-center justify-center sm:justify-start gap-2">
         <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0"></i>
@@ -869,6 +941,8 @@
 
         let reportTab = 'monthly';
         let reportViewDate = new Date();
+        let lastTranslateResult = null;
+        let addedTranslateIndices = new Set();
 
         function getDateKey(dateObj = new Date()) {
             const y = dateObj.getFullYear();
@@ -1900,6 +1974,12 @@
                 jpInput.focus();
                 return;
             }
+            if (!getGeminiApiKey()) {
+                showToast('請先在「設定」中填入 Google Gemini API Key');
+                openSettingsModal();
+                setTimeout(() => document.getElementById('input-gemini-key')?.focus(), 100);
+                return;
+            }
 
             const btn = document.getElementById('btn-ai-autofill');
             const originalHtml = btn.innerHTML;
@@ -1969,6 +2049,12 @@
             const meaning = document.getElementById('input-word-meaning').value.trim();
             if (!jpWord) {
                 showToast('請先輸入日文單字');
+                return;
+            }
+            if (!getGeminiApiKey()) {
+                showToast('請先在「設定」中填入 Google Gemini API Key');
+                openSettingsModal();
+                setTimeout(() => document.getElementById('input-gemini-key')?.focus(), 100);
                 return;
             }
 
@@ -2534,12 +2620,214 @@
             return String(str || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
         }
 
+        // ==========================================
+        // 8. AI 中文翻日文與單字拆解一鍵加入
+        // ==========================================
+        function openTranslateModal() {
+            const select = document.getElementById('translate-target-deck');
+            if (select) {
+                if (appData.decks.length === 0) {
+                    select.innerHTML = `<option value="">（將自動建立「翻譯收錄」）</option>`;
+                } else {
+                    select.innerHTML = appData.decks.map(d =>
+                        `<option value="${d.id}" ${d.id === currentDeckId ? 'selected' : ''}>${escapeHtml(d.name)}</option>`
+                    ).join('');
+                }
+            }
+            openModal('modal-translate');
+        }
+
+        async function runAiTranslate() {
+            const inputEl = document.getElementById('input-translate-zh');
+            const zhText = (inputEl?.value || '').trim();
+            if (!zhText) {
+                showToast('請先輸入要翻譯的中文句子');
+                inputEl?.focus();
+                return;
+            }
+            if (!getGeminiApiKey()) {
+                showToast('請先在「設定」中填入 Google Gemini API Key');
+                openSettingsModal();
+                setTimeout(() => document.getElementById('input-gemini-key')?.focus(), 100);
+                return;
+            }
+
+            const btn = document.getElementById('btn-run-translate');
+            const originalHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>翻譯中...</span>`;
+            lucide.createIcons();
+
+            try {
+                const payload = {
+                    contents: [{
+                        parts: [{
+                            text: `你是一位日語教學專家。請將以下繁體中文句子翻譯成自然、禮貌的日文，並拆解出句子中值得學習的單字（略過單純的助詞如は、が、を、に、で，除非非常重要）。
+中文句子：「${zhText}」
+
+請以 JSON 格式回傳：
+1. jpSentence：自然日文翻譯（包含漢字）。
+2. kanaSentence：整句的平假名讀音。
+3. words：陣列，每個元素代表一個詞彙，包含：
+   - jp：原形/辭書形標準寫法（例如「行く」「食べる」「図書館」）。
+   - surface：在句子中實際出現的寫法。
+   - kana：平假名讀音。
+   - masu：若為動詞請填「ます形」（例如「行きます」），非動詞填 ""。
+   - pos：詞性（名詞、一類動詞、二類動詞、三類動詞、い形容詞、な形容詞、副詞、其他 中擇一）。
+   - meaning：簡明繁體中文意思。`
+                        }]
+                    }],
+                    generationConfig: {
+                        responseMimeType: 'application/json',
+                        responseSchema: {
+                            type: 'OBJECT',
+                            properties: {
+                                jpSentence: { type: 'STRING' },
+                                kanaSentence: { type: 'STRING' },
+                                words: {
+                                    type: 'ARRAY',
+                                    items: {
+                                        type: 'OBJECT',
+                                        properties: {
+                                            jp: { type: 'STRING' },
+                                            surface: { type: 'STRING' },
+                                            kana: { type: 'STRING' },
+                                            masu: { type: 'STRING' },
+                                            pos: { type: 'STRING' },
+                                            meaning: { type: 'STRING' }
+                                        },
+                                        required: ['jp', 'kana', 'masu', 'pos', 'meaning']
+                                    }
+                                }
+                            },
+                            required: ['jpSentence', 'kanaSentence', 'words']
+                        }
+                    }
+                };
+
+                const result = await callGeminiApi(payload);
+                const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (!text) throw new Error('AI 未回傳有效翻譯');
+
+                const parsed = JSON.parse(text);
+                lastTranslateResult = { zhText, ...parsed };
+                addedTranslateIndices = new Set();
+
+                document.getElementById('translate-result-jp').textContent = parsed.jpSentence || '';
+                document.getElementById('translate-result-kana').textContent = parsed.kanaSentence || '';
+                renderTranslatedWords();
+                document.getElementById('translate-result-area').classList.remove('hidden');
+                lucide.createIcons();
+            } catch (err) {
+                console.error('AI 翻譯失敗:', err);
+                showToast(`翻譯失敗：${err.message || '請確認 API 金鑰與網路連線'}`);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = originalHtml;
+                lucide.createIcons();
+            }
+        }
+
+        function renderTranslatedWords() {
+            const grid = document.getElementById('translate-words-grid');
+            if (!grid || !lastTranslateResult || !Array.isArray(lastTranslateResult.words)) return;
+
+            grid.innerHTML = lastTranslateResult.words.map((w, idx) => {
+                const isAdded = addedTranslateIndices.has(idx);
+                const btnClass = isAdded
+                    ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                    : 'bg-white border-slate-200 hover:border-slate-900 hover:bg-slate-50 text-slate-800';
+                return `
+                    <button type="button" onclick="addWordFromTranslation(${idx})" class="px-3 py-2 rounded-xl border text-left transition-all active:scale-95 flex items-center gap-2 ${btnClass}">
+                        <div>
+                            <div class="flex items-center gap-1.5">
+                                <span class="font-bold font-jp text-sm">${escapeHtml(w.jp)}</span>
+                                ${w.kana ? `<span class="text-[11px] opacity-70 font-jp">${escapeHtml(w.kana)}</span>` : ''}
+                            </div>
+                            <div class="text-[11px] opacity-80">${escapeHtml(w.meaning)}${w.pos ? ` · ${escapeHtml(w.pos)}` : ''}</div>
+                        </div>
+                        <i data-lucide="${isAdded ? 'check' : 'plus-circle'}" class="w-4 h-4 shrink-0 ${isAdded ? 'text-emerald-600' : 'text-slate-400'}"></i>
+                    </button>
+                `;
+            }).join('');
+            lucide.createIcons();
+        }
+
+        function addWordFromTranslation(idx) {
+            if (!lastTranslateResult || !lastTranslateResult.words[idx]) return;
+            if (addedTranslateIndices.has(idx)) {
+                showToast('這個單字剛剛已經加入過囉');
+                return;
+            }
+
+            const w = lastTranslateResult.words[idx];
+            const select = document.getElementById('translate-target-deck');
+            let targetDeck = appData.decks.find(d => d.id === select?.value);
+
+            if (!targetDeck) {
+                if (appData.decks.length > 0) {
+                    targetDeck = appData.decks[0];
+                } else {
+                    targetDeck = {
+                        id: 'deck-' + Date.now(),
+                        name: '翻譯收錄',
+                        description: '從 AI 翻譯句子中加入的單字',
+                        words: []
+                    };
+                    appData.decks.unshift(targetDeck);
+                }
+            }
+
+            const exampleText = lastTranslateResult.jpSentence
+                ? `${lastTranslateResult.jpSentence}(${lastTranslateResult.zhText})`
+                : '';
+
+            targetDeck.words.unshift({
+                id: 'w-' + Date.now() + '-' + idx,
+                jp: w.jp,
+                kana: w.kana || '',
+                masu: w.masu || '',
+                pos: w.pos || '',
+                meaning: w.meaning,
+                example: exampleText,
+                starred: false,
+                correctCount: 0,
+                wrongCount: 0,
+                streak: 0,
+                lastReviewedAt: 0
+            });
+
+            addedTranslateIndices.add(idx);
+            recordDailyActivity({ addedDelta: 1, autoCheckIn: true });
+            saveData();
+            renderTranslatedWords();
+
+            const viewDetail = document.getElementById('view-deck-detail');
+            if (viewDetail && !viewDetail.classList.contains('hidden') && currentDeckId === targetDeck.id) {
+                renderDeckDetail();
+            } else {
+                renderDecks();
+            }
+
+            showToast(`已將「${w.jp}」加入「${targetDeck.name}」`);
+        }
+
+        function speakTranslatedSentence() {
+            if (lastTranslateResult?.jpSentence) {
+                speakJapanese(lastTranslateResult.jpSentence);
+            }
+        }
+
         // 將所有供 HTML onclick 呼叫的函式掛載至全域 window
         Object.assign(window, {
             switchView,
             openQuizSetupModal,
             openReviewReportModal,
             openSettingsModal,
+            openTranslateModal,
+            runAiTranslate,
+            addWordFromTranslation,
+            speakTranslatedSentence,
             dailyCheckIn,
             startSmartSrsReview,
             exportAllData,
