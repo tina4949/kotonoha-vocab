@@ -109,16 +109,22 @@
                 <button onclick="openSettingsModal()" class="p-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors" title="AI 金鑰與同步設定">
                     <i data-lucide="settings" class="w-4 h-4"></i>
                 </button>
+                <button onclick="openSettingsModal()" id="desktop-auth-avatar" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 border border-slate-200/80 flex items-center justify-center text-slate-500 overflow-hidden transition-all shrink-0 relative" title="尚未登入 Google（點擊設定同步）">
+                    <i data-lucide="user" class="w-4 h-4"></i>
+                </button>
             </nav>
 
             <!-- 手機版頂部右側精簡按鈕 -->
-            <div class="flex sm:hidden items-center gap-1">
+            <div class="flex sm:hidden items-center gap-1.5">
                 <button onclick="dailyCheckIn()" class="px-2.5 py-1.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200/70 text-xs font-semibold flex items-center gap-1 active:scale-95 transition-transform">
                     <span>🔥</span>
                     <span id="mobile-streak-badge">0天</span>
                 </button>
                 <button onclick="openSettingsModal()" class="p-2 rounded-xl text-slate-500 hover:bg-slate-100 active:scale-95 transition-transform" title="設定">
                     <i data-lucide="settings" class="w-4 h-4"></i>
+                </button>
+                <button onclick="openSettingsModal()" id="mobile-auth-avatar" class="w-8 h-8 rounded-full bg-slate-100 border border-slate-200/80 flex items-center justify-center text-slate-500 overflow-hidden active:scale-95 transition-transform shrink-0 relative" title="尚未登入 Google（點擊設定同步）">
+                    <i data-lucide="user" class="w-4 h-4"></i>
                 </button>
             </div>
         </div>
@@ -806,7 +812,7 @@
 
     <script type="module">
         import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
-        import { getAuth, signInAnonymously, signInWithCustomToken, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
+        import { getAuth, setPersistence, browserLocalPersistence, signInAnonymously, signInWithCustomToken, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
         import { getFirestore, doc, setDoc, onSnapshot } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 
         // ==========================================
@@ -937,6 +943,72 @@
             lucide.createIcons();
         }
 
+        function updateAuthAvatarUI(user) {
+            const avatarBtns = [
+                document.getElementById('desktop-auth-avatar'),
+                document.getElementById('mobile-auth-avatar')
+            ].filter(Boolean);
+
+            const isGoogleLoggedIn = Boolean(user && !user.isAnonymous);
+
+            avatarBtns.forEach(btn => {
+                if (isGoogleLoggedIn) {
+                    const label = user.displayName || user.email || 'Google 帳號';
+                    const initial = escapeHtml((label.trim()[0] || 'U').toUpperCase());
+                    btn.title = `已登入：${label}（點擊管理同步）`;
+                    btn.className = 'w-8 h-8 rounded-full bg-slate-900 text-white border border-emerald-500/80 ring-2 ring-emerald-500/20 flex items-center justify-center text-xs font-bold overflow-visible transition-all shrink-0 relative active:scale-95';
+                    if (user.photoURL) {
+                        btn.innerHTML = `
+                            <img src="${escapeHtml(user.photoURL)}" alt="${initial}" class="w-full h-full object-cover rounded-full" referrerpolicy="no-referrer">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white absolute -bottom-0.5 -right-0.5"></span>
+                        `;
+                    } else {
+                        btn.innerHTML = `
+                            <span>${initial}</span>
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white absolute -bottom-0.5 -right-0.5"></span>
+                        `;
+                    }
+                } else {
+                    btn.title = '尚未登入 Google（點擊登入同步）';
+                    btn.className = 'w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 border border-slate-200/80 flex items-center justify-center text-slate-500 overflow-hidden transition-all shrink-0 relative active:scale-95';
+                    btn.innerHTML = `<i data-lucide="user" class="w-4 h-4"></i>`;
+                }
+            });
+            lucide.createIcons();
+        }
+
+        // ==========================================
+        // 2. Firebase 雲端連線與跨裝置同步
+        // ==========================================
+        function parseCustomFirebaseConfig(rawStr) {
+            if (!rawStr || !rawStr.trim()) return null;
+            let text = rawStr.trim();
+            text = text.replace(/^(const|let|var)\s+\w+\s*=\s*/, '').replace(/;+\s*$/, '');
+            try {
+                return JSON.parse(text);
+            } catch (_) {
+                try {
+                    const normalized = text
+                        .replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":')
+                        .replace(/'/g, '"')
+                        .replace(/,\s*([}\]])/g, '$1');
+                    return JSON.parse(normalized);
+                } catch (e) {
+                    console.warn('無法解析自訂 Firebase 設定:', e);
+                    return null;
+                }
+            }
+        }
+
+        function getActiveFirebaseConfig() {
+            const customRaw = localStorage.getItem(CUSTOM_FIREBASE_STORAGE);
+            if (customRaw) {
+                const parsed = parseCustomFirebaseConfig(customRaw);
+                if (parsed && parsed.apiKey && parsed.projectId) return parsed;
+            }
+            return DEFAULT_FIREBASE_CONFIG;
+        }
+
         function attachVaultListener(vaultId) {
             if (!fbDb || !vaultId) return;
             if (unsubscribeSnapshot) {
@@ -945,212 +1017,152 @@
             }
             activeVaultId = vaultId;
             const appId = typeof __app_id !== 'undefined' ? __app_id : 'kotonoha-jp-vocab';
-            const vaultRef = doc(fbDb, 'artifacts', appId, 'users', vaultId, 'vocabData', 'main');
+            const vaultRef = doc(fbDb, 'artifacts', appId, 'users', activeVaultId, 'vocabData', 'main');
 
             unsubscribeSnapshot = onSnapshot(vaultRef, (snap) => {
-                updateCloudBadge(true, '雲端同步');
                 if (snap.exists()) {
                     const cloudData = snap.data();
-                    if (Array.isArray(cloudData.decks)) {
+                    if (cloudData && Array.isArray(cloudData.decks)) {
                         appData = normalizeAppData(cloudData);
-                        localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+                        try {
+                            localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+                        } catch (_) {}
                         updateCheckInUI();
-                        if (!document.getElementById('view-decks').classList.contains('hidden')) {
-                            renderDecks();
-                        } else if (!document.getElementById('view-deck-detail').classList.contains('hidden')) {
+                        const viewDetail = document.getElementById('view-deck-detail');
+                        if (viewDetail && !viewDetail.classList.contains('hidden') && currentDeckId) {
                             renderDeckDetail();
+                        } else {
+                            renderDecks();
                         }
                     }
                 } else {
-                    saveData();
+                    setDoc(vaultRef, {
+                        decks: appData.decks,
+                        activityLog: appData.activityLog || {},
+                        updatedAt: Date.now()
+                    }, { merge: true }).catch(() => {});
                 }
-            }, (error) => {
-                console.warn('Firestore 監聽錯誤:', error);
-                updateCloudBadge(false, '本機模式');
+                updateCloudBadge(true, '雲端同步');
+            }, (err) => {
+                console.warn('雲端監聽失敗:', err);
+                updateCloudBadge(false, '本機記憶');
             });
         }
 
-        function parseFirebaseConfigInput(rawText) {
-            if (!rawText || !rawText.trim()) return null;
-            let cleaned = rawText.trim();
-            // 擷取大括號 {...} 內的設定區塊（支援直接貼上 const firebaseConfig = { ... };）
-            const startIdx = cleaned.indexOf('{');
-            const endIdx = cleaned.lastIndexOf('}');
-            if (startIdx === -1 || endIdx === -1 || endIdx <= startIdx) {
-                throw new Error('找不到有效的 { ... } 設定區塊');
-            }
-            cleaned = cleaned.slice(startIdx, endIdx + 1);
-            // 移除單行註解並替無引號的 key 補上雙引號、移除尾隨逗號
-            cleaned = cleaned
-                .replace(/\/\/.*$/gm, '')
-                .replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":')
-                .replace(/'/g, '"')
-                .replace(/,\s*}/g, '}');
-            const parsed = JSON.parse(cleaned);
-            if (!parsed.apiKey || !parsed.projectId) {
-                throw new Error('設定中缺少 apiKey 或 projectId');
-            }
-            return parsed;
-        }
-
         async function initCloudStorage() {
+            const fbConfig = getActiveFirebaseConfig();
+            if (!fbConfig || !fbConfig.apiKey || !fbConfig.projectId) {
+                updateCloudBadge(false, '本機記憶');
+                updateAuthAvatarUI(null);
+                return;
+            }
             try {
-                let firebaseConfig = null;
-                const savedCustomConfig = localStorage.getItem(CUSTOM_FIREBASE_STORAGE);
-                if (savedCustomConfig) {
-                    firebaseConfig = JSON.parse(savedCustomConfig);
-                } else if (typeof __firebase_config !== 'undefined' && __firebase_config) {
-                    firebaseConfig = typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config;
-                } else if (DEFAULT_FIREBASE_CONFIG && DEFAULT_FIREBASE_CONFIG.apiKey) {
-                    firebaseConfig = DEFAULT_FIREBASE_CONFIG;
-                }
-                if (!firebaseConfig || !firebaseConfig.apiKey) {
-                    updateCloudBadge(false, '本機記憶');
-                    return;
-                }
-
-                const app = initializeApp(firebaseConfig);
+                const app = initializeApp(fbConfig);
                 fbAuth = getAuth(app);
                 fbDb = getFirestore(app);
 
-                onAuthStateChanged(fbAuth, (user) => {
+                // 明確設定為瀏覽器永久記憶登入狀態（重開分頁或裝置後仍保持登入）
+                await setPersistence(fbAuth, browserLocalPersistence).catch(err => {
+                    console.warn('設定永久登入狀態略過:', err);
+                });
+
+                let initialAuthHandled = false;
+                onAuthStateChanged(fbAuth, async (user) => {
                     currentUser = user;
+                    updateAuthAvatarUI(user);
                     if (user) {
+                        initialAuthHandled = true;
                         const customVault = localStorage.getItem(CUSTOM_VAULT_STORAGE);
                         const targetVault = customVault || user.uid;
                         attachVaultListener(targetVault);
+                    } else if (!initialAuthHandled) {
+                        initialAuthHandled = true;
+                        try {
+                            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                                await signInWithCustomToken(fbAuth, __initial_auth_token);
+                            } else {
+                                await signInAnonymously(fbAuth);
+                            }
+                        } catch (authErr) {
+                            console.warn('匿名登入略過:', authErr);
+                        }
                     }
                 });
-
-                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                    await signInWithCustomToken(fbAuth, __initial_auth_token);
-                } else if (!fbAuth.currentUser) {
-                    await signInAnonymously(fbAuth);
-                }
             } catch (err) {
-                console.warn('雲端初始化失敗，切換至本機模式:', err);
+                console.warn('Firebase 初始化略過:', err);
                 updateCloudBadge(false, '本機記憶');
+                updateAuthAvatarUI(null);
             }
         }
 
-        // ==========================================
-        // 2. 跨裝置同步與設定視窗
-        // ==========================================
         function openSettingsModal() {
             const keyInput = document.getElementById('input-gemini-key');
-            if (keyInput) {
-                keyInput.value = localStorage.getItem(GEMINI_KEY_STORAGE) || '';
-            }
+            if (keyInput) keyInput.value = localStorage.getItem(GEMINI_KEY_STORAGE) || '';
+
             const fbInput = document.getElementById('input-firebase-config');
             const clearFbBtn = document.getElementById('btn-clear-fb-config');
             const savedFb = localStorage.getItem(CUSTOM_FIREBASE_STORAGE) || '';
-            if (fbInput) {
-                fbInput.value = savedFb;
-            }
-            if (clearFbBtn) {
-                clearFbBtn.classList.toggle('hidden', !savedFb);
-            }
-            const syncCodeInput = document.getElementById('display-sync-code');
-            const currentVault = activeVaultId || localStorage.getItem(CUSTOM_VAULT_STORAGE) || currentUser?.uid || 'local-device';
-            if (syncCodeInput) {
-                syncCodeInput.value = currentVault;
-            }
+            if (fbInput) fbInput.value = savedFb;
+            if (clearFbBtn) clearFbBtn.classList.toggle('hidden', !savedFb);
 
-            const badge = document.getElementById('settings-auth-badge');
+            const syncDisplay = document.getElementById('display-sync-code');
+            if (syncDisplay) syncDisplay.value = activeVaultId || (currentUser ? currentUser.uid : '尚未連線雲端');
+
+            const authBadge = document.getElementById('settings-auth-badge');
             const cloudInfo = document.getElementById('settings-cloud-info');
-            const authArea = document.getElementById('google-auth-area');
+            const googleArea = document.getElementById('google-auth-area');
 
-            if (isCloudConnected && fbAuth) {
-                badge.className = 'text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold';
-                badge.textContent = '已連線雲端';
-                if (currentUser && !currentUser.isAnonymous && currentUser.email) {
-                    cloudInfo.textContent = `已登入 Google 帳號 (${currentUser.email})，單字庫自動跨裝置即時同步。`;
-                    authArea.innerHTML = `
-                        <button type="button" onclick="logoutGoogle()" class="w-full py-2 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-colors">
+            const isGoogleUser = Boolean(currentUser && !currentUser.isAnonymous);
+            if (authBadge) {
+                authBadge.textContent = isCloudConnected ? (isGoogleUser ? 'Google 已連線' : '匿名雲端同步') : '本機儲存中';
+                authBadge.className = isCloudConnected
+                    ? 'text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-medium'
+                    : 'text-[11px] px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-600 font-medium';
+            }
+            if (cloudInfo) {
+                cloudInfo.textContent = isGoogleUser
+                    ? `已登入：${currentUser.displayName || currentUser.email || 'Google 使用者'}，所有單字與打卡紀錄已自動同步。`
+                    : (isCloudConnected ? '目前使用匿名雲端同步，可登入 Google 帳號或透過同步代碼跨裝置互通。' : '目前僅儲存在本機瀏覽器，貼上 Firebase 設定即可啟用雲端同步。');
+            }
+            if (googleArea) {
+                if (isGoogleUser) {
+                    googleArea.innerHTML = `
+                        <button type="button" onclick="logoutGoogle()" class="w-full py-2.5 px-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-colors">
                             登出 Google 帳號
                         </button>
                     `;
                 } else {
-                    cloudInfo.textContent = '目前使用裝置匿名雲端連線，可登入 Google 帳號或透過下方同步代碼互通資料。';
-                    authArea.innerHTML = `
-                        <button type="button" onclick="loginWithGoogle()" class="w-full py-2 px-3 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold transition-colors flex items-center justify-center gap-2">
+                    googleArea.innerHTML = `
+                        <button type="button" onclick="loginWithGoogle()" class="w-full py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors flex items-center justify-center gap-2">
+                            <i data-lucide="log-in" class="w-3.5 h-3.5"></i>
                             <span>使用 Google 帳號登入同步</span>
                         </button>
                     `;
                 }
-            } else {
-                badge.className = 'text-[11px] px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-600 font-medium';
-                badge.textContent = '本機儲存中';
-                cloudInfo.textContent = '目前資料儲存在此瀏覽器本機。貼上自訂 Firebase 設定即可啟用跨裝置雲端同步。';
-                authArea.innerHTML = '';
             }
-
             openModal('modal-settings');
         }
 
         async function loginWithGoogle() {
             if (!fbAuth) {
-                showToast('請先貼上並儲存有效的 Firebase 設定');
+                showToast('尚未連線 Firebase，請先確認設定');
                 return;
             }
             try {
                 const provider = new GoogleAuthProvider();
-                const result = await signInWithPopup(fbAuth, provider);
-                if (result?.user) {
-                    localStorage.removeItem(CUSTOM_VAULT_STORAGE);
-                    attachVaultListener(result.user.uid);
-                    showToast('✅ 已登入 Google 帳號並同步資料');
-                    openSettingsModal();
-                }
+                const res = await signInWithPopup(fbAuth, provider);
+                localStorage.removeItem(CUSTOM_VAULT_STORAGE);
+                updateAuthAvatarUI(res.user);
+                showToast(`已登入 ${res.user.displayName || res.user.email}`);
+                openSettingsModal();
             } catch (err) {
                 console.error('Google 登入失敗:', err);
-                showToast(`Google 登入失敗：${err.message || '請確認 Firebase 已授權此網域'}`);
-            }
-        }
-
-        function clearCustomFirebaseConfig() {
-            localStorage.removeItem(CUSTOM_FIREBASE_STORAGE);
-            const fbInput = document.getElementById('input-firebase-config');
-            if (fbInput) fbInput.value = '';
-            showToast('已清除自訂 Firebase 設定，重新整理後生效');
-            setTimeout(() => location.reload(), 800);
-        }
-
-        function saveSettings() {
-            const keyVal = document.getElementById('input-gemini-key').value.trim();
-            if (keyVal) {
-                localStorage.setItem(GEMINI_KEY_STORAGE, keyVal);
-            } else {
-                localStorage.removeItem(GEMINI_KEY_STORAGE);
-            }
-
-            const fbRaw = document.getElementById('input-firebase-config')?.value.trim() || '';
-            const prevFb = localStorage.getItem(CUSTOM_FIREBASE_STORAGE) || '';
-            let needReload = false;
-
-            if (fbRaw) {
-                try {
-                    const parsedConfig = parseFirebaseConfigInput(fbRaw);
-                    const serialized = JSON.stringify(parsedConfig);
-                    if (serialized !== prevFb) {
-                        localStorage.setItem(CUSTOM_FIREBASE_STORAGE, serialized);
-                        needReload = true;
-                    }
-                } catch (err) {
-                    showToast(`Firebase 設定格式錯誤：${err.message}`);
-                    return;
+                if (err?.code === 'auth/unauthorized-domain') {
+                    const currentHost = window.location.hostname || '目前網域';
+                    showToast(`請先將「${currentHost}」加入 Firebase 已授權網域`);
+                } else {
+                    showToast(`Google 登入失敗：${err.message || '請確認 Firebase 授權網域'}`);
                 }
-            } else if (prevFb) {
-                localStorage.removeItem(CUSTOM_FIREBASE_STORAGE);
-                needReload = true;
-            }
-
-            closeModal('modal-settings');
-            if (needReload) {
-                showToast('☁️ 已儲存 Firebase 設定，正在重新連線雲端...');
-                setTimeout(() => location.reload(), 700);
-            } else {
-                showToast('✅ 設定已儲存');
             }
         }
 
@@ -1161,174 +1173,185 @@
                 await signInAnonymously(fbAuth);
                 showToast('已登出 Google 帳號');
                 openSettingsModal();
-            } catch (e) {
-                showToast('登出時發生錯誤');
+            } catch (err) {
+                showToast(`登出失敗：${err.message}`);
             }
         }
 
         function copySyncCode() {
             const input = document.getElementById('display-sync-code');
-            if (!input || !input.value || input.value === 'local-device') {
-                showToast('目前尚無雲端代碼可複製');
+            if (!input || !input.value || input.value === '尚未連線雲端') {
+                showToast('目前沒有可複製的同步代碼');
                 return;
             }
-            input.select();
-            input.setSelectionRange(0, 99999);
-            document.execCommand('copy');
-            showToast('📋 已複製跨裝置同步代碼！');
+            navigator.clipboard?.writeText(input.value).then(() => {
+                showToast('已複製同步代碼');
+            }).catch(() => {
+                input.select();
+                showToast('請長按或按 Ctrl+C 複製代碼');
+            });
         }
 
         function bindSyncCode() {
-            const code = document.getElementById('input-bind-sync-code').value.trim();
-            if (!code || code.length < 6) {
-                showToast('請貼上有效的同步代碼');
+            const code = (document.getElementById('input-bind-sync-code')?.value || '').trim();
+            if (!code) {
+                showToast('請貼上其他裝置的同步代碼');
+                return;
+            }
+            if (!fbDb) {
+                showToast('尚未連線 Firebase 雲端');
                 return;
             }
             localStorage.setItem(CUSTOM_VAULT_STORAGE, code);
-            if (fbDb) {
-                attachVaultListener(code);
-                showToast('🔗 已綁定同步代碼，正在載入雲端單字庫！');
-                openSettingsModal();
+            attachVaultListener(code);
+            document.getElementById('input-bind-sync-code').value = '';
+            showToast('已綁定同步代碼，正在讀取雲端資料...');
+            openSettingsModal();
+        }
+
+        function clearCustomFirebaseConfig() {
+            localStorage.removeItem(CUSTOM_FIREBASE_STORAGE);
+            showToast('已清除自訂 Firebase 設定，即將重新載入');
+            setTimeout(() => location.reload(), 600);
+        }
+
+        function saveSettings() {
+            const geminiKey = (document.getElementById('input-gemini-key')?.value || '').trim();
+            if (geminiKey) {
+                localStorage.setItem(GEMINI_KEY_STORAGE, geminiKey);
             } else {
-                showToast('已儲存同步代碼（需在連線雲端環境生效）');
+                localStorage.removeItem(GEMINI_KEY_STORAGE);
             }
+
+            const fbRaw = (document.getElementById('input-firebase-config')?.value || '').trim();
+            const prevFb = localStorage.getItem(CUSTOM_FIREBASE_STORAGE) || '';
+            if (fbRaw !== prevFb) {
+                if (fbRaw) {
+                    const parsed = parseCustomFirebaseConfig(fbRaw);
+                    if (!parsed || !parsed.apiKey || !parsed.projectId) {
+                        showToast('Firebase 設定格式有誤，請貼上完整 firebaseConfig');
+                        return;
+                    }
+                    localStorage.setItem(CUSTOM_FIREBASE_STORAGE, fbRaw);
+                } else {
+                    localStorage.removeItem(CUSTOM_FIREBASE_STORAGE);
+                }
+                showToast('設定已儲存，正在重新連線雲端...');
+                setTimeout(() => location.reload(), 600);
+                return;
+            }
+
+            closeModal('modal-settings');
+            showToast('設定已儲存');
         }
 
         // ==========================================
-        // 3. 每日打卡、學習活動與月／年度回顧
+        // 3. 每日打卡與每月／年度學習回顧
         // ==========================================
-        function recordDailyActivity({ checkedIn = false, reviewedDelta = 0, addedDelta = 0, autoCheckIn = false } = {}) {
+        function recordDailyActivity({ reviewedDelta = 0, addedDelta = 0, autoCheckIn = false } = {}) {
             if (!appData.activityLog) appData.activityLog = {};
-            const today = getDateKey();
-            if (!appData.activityLog[today]) {
-                appData.activityLog[today] = { checkedIn: false, reviewed: 0, added: 0 };
+            const todayKey = getDateKey();
+            if (!appData.activityLog[todayKey]) {
+                appData.activityLog[todayKey] = { checkedIn: false, reviewed: 0, added: 0 };
             }
-            if (checkedIn || autoCheckIn) {
-                appData.activityLog[today].checkedIn = true;
-            }
-            if (reviewedDelta > 0) {
-                appData.activityLog[today].reviewed = (appData.activityLog[today].reviewed || 0) + reviewedDelta;
-            }
-            if (addedDelta > 0) {
-                appData.activityLog[today].added = (appData.activityLog[today].added || 0) + addedDelta;
-            }
+            const entry = appData.activityLog[todayKey];
+            if (reviewedDelta) entry.reviewed = (Number(entry.reviewed) || 0) + reviewedDelta;
+            if (addedDelta) entry.added = (Number(entry.added) || 0) + addedDelta;
+            if (autoCheckIn) entry.checkedIn = true;
         }
 
         function calculateStreaks() {
             const log = appData.activityLog || {};
             const activeDates = Object.keys(log)
-                .filter(d => log[d] && (log[d].checkedIn || log[d].reviewed > 0 || log[d].added > 0))
+                .filter(k => log[k] && (log[k].checkedIn || log[k].reviewed > 0 || log[k].added > 0))
                 .sort();
 
-            if (activeDates.length === 0) {
-                return { currentStreak: 0, longestStreak: 0 };
+            let currentStreak = 0;
+            const cursor = new Date();
+            const todayKey = getDateKey(cursor);
+            if (!activeDates.includes(todayKey)) {
+                cursor.setDate(cursor.getDate() - 1);
             }
-
-            let longest = 1;
-            let temp = 1;
-            for (let i = 1; i < activeDates.length; i++) {
-                const prev = new Date(activeDates[i - 1] + 'T00:00:00');
-                const curr = new Date(activeDates[i] + 'T00:00:00');
-                const diffDays = Math.round((curr - prev) / (1000 * 60 * 60 * 24));
-                if (diffDays === 1) {
-                    temp++;
-                    if (temp > longest) longest = temp;
-                } else if (diffDays > 1) {
-                    temp = 1;
-                }
-            }
-
-            const todayStr = getDateKey();
-            const yesterday = new Date();
-            yesterday.setDate(yesterday.getDate() - 1);
-            const yesterdayStr = getDateKey(yesterday);
-
-            const dateSet = new Set(activeDates);
-            let current = 0;
-            let cursor = null;
-
-            if (dateSet.has(todayStr)) {
-                cursor = new Date(todayStr + 'T00:00:00');
-            } else if (dateSet.has(yesterdayStr)) {
-                cursor = new Date(yesterdayStr + 'T00:00:00');
-            }
-
-            while (cursor && dateSet.has(getDateKey(cursor))) {
-                current++;
+            while (activeDates.includes(getDateKey(cursor))) {
+                currentStreak++;
                 cursor.setDate(cursor.getDate() - 1);
             }
 
-            return { currentStreak: current, longestStreak: Math.max(longest, current) };
+            let longestStreak = 0;
+            let running = 0;
+            let prevDate = null;
+            activeDates.forEach(dateStr => {
+                const d = new Date(dateStr + 'T00:00:00');
+                if (prevDate && Math.round((d - prevDate) / 86400000) === 1) {
+                    running++;
+                } else {
+                    running = 1;
+                }
+                if (running > longestStreak) longestStreak = running;
+                prevDate = d;
+            });
+
+            return { currentStreak, longestStreak, checkedInToday: activeDates.includes(todayKey) };
         }
 
         function updateCheckInUI() {
-            const { currentStreak, longestStreak } = calculateStreaks();
-            const today = getDateKey();
-            const todayEntry = appData.activityLog?.[today];
-            const isTodayDone = Boolean(todayEntry && (todayEntry.checkedIn || todayEntry.reviewed > 0 || todayEntry.added > 0));
-
+            const { currentStreak, longestStreak, checkedInToday } = calculateStreaks();
             const navBadge = document.getElementById('nav-streak-badge');
-            if (navBadge) navBadge.textContent = `${currentStreak}天`;
-
             const mobileBadge = document.getElementById('mobile-streak-badge');
-            if (mobileBadge) mobileBadge.textContent = `${currentStreak}天`;
-
-            const dashBtnText = document.getElementById('btn-checkin-text');
-            if (dashBtnText) {
-                dashBtnText.textContent = isTodayDone ? `已打卡 (${currentStreak}天)` : `今日打卡 (${currentStreak}天)`;
-            }
-
-            const reportCurr = document.getElementById('report-current-streak');
+            const btnText = document.getElementById('btn-checkin-text');
+            const reportCur = document.getElementById('report-current-streak');
             const reportLong = document.getElementById('report-longest-streak');
-            if (reportCurr) reportCurr.textContent = `${currentStreak} 天`;
-            if (reportLong) reportLong.textContent = `最長 ${longestStreak} 天`;
-
             const modalBtn = document.getElementById('modal-checkin-btn');
+
+            if (navBadge) navBadge.textContent = `${currentStreak}天`;
+            if (mobileBadge) mobileBadge.textContent = `${currentStreak}天`;
+            if (btnText) btnText.textContent = checkedInToday ? `已打卡 (${currentStreak}天)` : `今日打卡 (${currentStreak}天)`;
+            if (reportCur) reportCur.textContent = `${currentStreak} 天`;
+            if (reportLong) reportLong.textContent = `最長 ${longestStreak} 天`;
             if (modalBtn) {
-                modalBtn.innerHTML = isTodayDone
-                    ? `<i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i><span>今日已完成打卡</span>`
+                modalBtn.innerHTML = checkedInToday
+                    ? `<i data-lucide="check-circle" class="w-4 h-4"></i><span>今日已完成打卡</span>`
                     : `<i data-lucide="check-circle" class="w-4 h-4"></i><span>立即完成今日打卡</span>`;
             }
+            lucide.createIcons();
         }
 
         function dailyCheckIn() {
-            const today = getDateKey();
-            const already = Boolean(appData.activityLog?.[today]?.checkedIn);
-            recordDailyActivity({ checkedIn: true });
+            recordDailyActivity({ autoCheckIn: true });
             saveData();
-            if (!document.getElementById('modal-review-report').classList.contains('hidden')) {
-                renderMonthlyReport();
-                renderYearlyReport();
+            showToast('🔥 今日學習打卡完成！');
+            const modal = document.getElementById('modal-review-report');
+            if (modal && !modal.classList.contains('hidden')) {
+                if (reportTab === 'monthly') renderMonthlyReport();
+                else renderYearlyReport();
             }
-            const { currentStreak } = calculateStreaks();
-            showToast(already ? `🔥 今天已經打過卡囉！目前連續 ${currentStreak} 天` : `🎉 打卡成功！已連續學習 ${currentStreak} 天`);
         }
 
         function openReviewReportModal() {
             reportViewDate = new Date();
             updateCheckInUI();
-            switchReportTab('monthly');
+            switchReportTab(reportTab);
             openModal('modal-review-report');
         }
 
         function switchReportTab(tab) {
             reportTab = tab;
-            const tabM = document.getElementById('tab-report-monthly');
-            const tabY = document.getElementById('tab-report-yearly');
-            const panelM = document.getElementById('report-panel-monthly');
-            const panelY = document.getElementById('report-panel-yearly');
+            const monthlyBtn = document.getElementById('tab-report-monthly');
+            const yearlyBtn = document.getElementById('tab-report-yearly');
+            const monthlyPanel = document.getElementById('report-panel-monthly');
+            const yearlyPanel = document.getElementById('report-panel-yearly');
 
             if (tab === 'monthly') {
-                tabM.className = 'flex-1 py-2 px-3 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-2xs transition-all';
-                tabY.className = 'flex-1 py-2 px-3 rounded-lg text-xs font-bold text-slate-500 hover:text-slate-900 transition-all';
-                panelM.classList.remove('hidden');
-                panelY.classList.add('hidden');
+                monthlyBtn.className = 'flex-1 py-2 px-3 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-2xs transition-all';
+                yearlyBtn.className = 'flex-1 py-2 px-3 rounded-lg text-xs font-bold text-slate-500 hover:text-slate-900 transition-all';
+                monthlyPanel.classList.remove('hidden');
+                yearlyPanel.classList.add('hidden');
                 renderMonthlyReport();
             } else {
-                tabY.className = 'flex-1 py-2 px-3 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-2xs transition-all';
-                tabM.className = 'flex-1 py-2 px-3 rounded-lg text-xs font-bold text-slate-500 hover:text-slate-900 transition-all';
-                panelY.classList.remove('hidden');
-                panelM.classList.add('hidden');
+                yearlyBtn.className = 'flex-1 py-2 px-3 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-2xs transition-all';
+                monthlyBtn.className = 'flex-1 py-2 px-3 rounded-lg text-xs font-bold text-slate-500 hover:text-slate-900 transition-all';
+                yearlyPanel.classList.remove('hidden');
+                monthlyPanel.classList.add('hidden');
                 renderYearlyReport();
             }
             lucide.createIcons();
