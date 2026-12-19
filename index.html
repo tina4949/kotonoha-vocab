@@ -3416,34 +3416,17 @@
                 vibrate: [200, 100, 200]
             };
 
-            // 優先透過 Service Worker 顯示（Android Chrome 必須使用此方式才能跳到手機通知欄）
+            // 優先透過真實的 ./sw.js Service Worker 顯示（Android Chrome 必須使用此方式才能跳到手機通知欄）
             if ('serviceWorker' in navigator) {
-                navigator.serviceWorker.getRegistration().then(reg => {
-                    if (reg && reg.showNotification) {
-                        reg.showNotification(title, options);
-                    } else {
-                        const swCode = `
-                            self.addEventListener('notificationclick', e => {
-                                e.notification.close();
-                                e.waitUntil(
-                                    clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
-                                        for (const client of list) {
-                                            if ('focus' in client) return client.focus();
-                                        }
-                                        return clients.openWindow('/');
-                                    })
-                                );
-                            });
-                        `;
-                        const blob = new Blob([swCode], { type: 'application/javascript' });
-                        const swUrl = URL.createObjectURL(blob);
-                        navigator.serviceWorker.register(swUrl).then(newReg => {
-                            if (newReg.showNotification) {
-                                newReg.showNotification(title, options);
-                            }
-                        }).catch(() => fallbackNewNotification(title, options));
-                    }
-                }).catch(() => fallbackNewNotification(title, options));
+                navigator.serviceWorker.register('./sw.js')
+                    .then(() => navigator.serviceWorker.ready)
+                    .then(reg => {
+                        if (reg && reg.showNotification) {
+                            return reg.showNotification(title, options);
+                        }
+                        return fallbackNewNotification(title, options);
+                    })
+                    .catch(() => fallbackNewNotification(title, options));
             } else {
                 fallbackNewNotification(title, options);
             }
