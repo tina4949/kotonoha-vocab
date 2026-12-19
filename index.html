@@ -338,7 +338,7 @@
                             <div id="my-friend-code" class="text-2xl font-extrabold tracking-widest text-slate-900 font-mono">------</div>
                             <button onclick="copyMyFriendCode()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">複製代碼</button>
                         </div>
-                        <p class="text-[11px] text-slate-400">把這組代碼傳給朋友，就能互相看到打卡進度囉！</p>
+                        <p class="text-[11px] text-slate-400">把這組代碼傳給朋友，只要其中一人輸入加入，雙方都會互相顯示囉！</p>
                     </div>
                     <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm space-y-2.5">
                         <div class="text-xs font-bold text-slate-500">新增好友</div>
@@ -346,7 +346,7 @@
                             <input type="text" id="input-add-friend-code" maxlength="8" placeholder="輸入 6 碼好友代碼" class="flex-1 px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-slate-900">
                             <button onclick="addFriendByCode()" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold whitespace-nowrap transition">＋ 加入</button>
                         </div>
-                        <p class="text-[11px] text-slate-400">加入後會自動顯示對方的今日打卡與連續天數。</p>
+                        <p class="text-[11px] text-slate-400">加入後會自動建立雙向好友，並即時同步對方的打卡與連續天數。</p>
                     </div>
                 </div>
 
@@ -725,6 +725,7 @@
                 <button onclick="closeModal('modal-nudge')" class="p-1 text-slate-400 hover:text-slate-600">✕</button>
             </div>
             <input type="hidden" id="nudge-target-uid">
+            <input type="hidden" id="nudge-target-code">
             <div class="text-xs text-slate-500">
                 傳送對象：<span id="nudge-target-name" class="font-bold text-slate-800"></span>
             </div>
@@ -786,6 +787,9 @@
         let receivedNudges = [];
         let unsubscribeNudges = null;
         let unsubscribeFriends = null;
+        let unsubscribeFriendLinks = null;
+        let cloudFriendLinks = [];
+        let hasLoadedNudgesOnce = false;
 
         const BUILTIN_PUBLIC_DECKS = [
             {
@@ -2414,6 +2418,7 @@
             if (unsubscribeVault) { unsubscribeVault(); unsubscribeVault = null; }
             if (unsubscribeNudges) { unsubscribeNudges(); unsubscribeNudges = null; }
             if (unsubscribeFriends) { unsubscribeFriends(); unsubscribeFriends = null; }
+            if (unsubscribeFriendLinks) { unsubscribeFriendLinks(); unsubscribeFriendLinks = null; }
         }
 
         function initCloudStorage() {
@@ -2427,12 +2432,13 @@
                 fbDb = getFirestore(fbApp);
                 setPersistence(fbAuth, browserLocalPersistence).catch(() => {});
                 onAuthStateChanged(fbAuth, async (user) => {
-                    // 切換帳號或登出時，先解除舊監聽並重置狀態
                     detachAllUserListeners();
                     currentUser = user;
                     myFriendCode = '';
                     friendsProfiles = [];
                     receivedNudges = [];
+                    cloudFriendLinks = [];
+                    hasLoadedNudgesOnce = false;
                     currentDeckId = null;
                     updateNudgeBadge();
 
@@ -2446,7 +2452,6 @@
 
                     updateAuthUI(user);
                     updateSyncUI('synced');
-                    // 先讀取該帳號獨立的本機快取，避免殘留上個帳號的單字本
                     loadLocalState(user.uid);
                     renderHome();
                     attachVaultListener(user.uid);
@@ -2478,7 +2483,6 @@
                         } catch (e) {}
                     }
                 } else {
-                    // 該帳號在雲端尚未建立文件時，保持乾淨狀態
                     state = createEmptyState();
                     localStorage.setItem(getStorageKey(userId), JSON.stringify(state));
                     renderHome();
@@ -3021,7 +3025,6 @@
             openWordModal(null, presetPos);
         }
 
-        // --- 公用單字庫 (動態分類 + 初級A2合併 + 自訂分類分享) ---
         function getAllPublicCategories() {
             const set = new Set(['初級A2']);
             [...BUILTIN_PUBLIC_DECKS, ...cloudPublicDecks].forEach(d => {
@@ -3251,7 +3254,7 @@
             }, () => {});
         }
 
-        // --- 好友共學與自訂訊息「戳一下」提醒 ---
+        // --- 好友共學（雙向好友自動同步）與自訂訊息「戳一下」提醒 ---
         function generateFriendCode(uidStr) {
             let hash = 0;
             for (let i = 0; i < uidStr.length; i++) {
@@ -3274,6 +3277,7 @@
             const codeEl = document.getElementById('my-friend-code');
             if (codeEl) codeEl.textContent = myFriendCode;
             await syncMyFriendProfile();
+            attachFriendLinksListener();
             attachNudgesListener(user.uid);
             loadFriendsProfiles();
         }
@@ -3296,13 +3300,41 @@
             } catch (e) {}
         }
 
+        function attachFriendLinksListener() {
+            if (!fbDb || unsubscribeFriendLinks) return;
+            unsubscribeFriendLinks = onSnapshot(collection(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'friendLinks'), (snap) => {
+                cloudFriendLinks = snap.docs
+                    .map(d => ({ id: d.id, ...d.data() }))
+                    .filter(link => Array.isArray(link.codes) && myFriendCode && link.codes.includes(myFriendCode));
+                loadFriendsProfiles();
+            }, () => {});
+        }
+
+        function getCombinedFriendCodes() {
+            const set = new Set(Array.isArray(state.friendCodes) ? state.friendCodes : []);
+            cloudFriendLinks.forEach(link => {
+                (link.codes || []).forEach(c => {
+                    if (c && c !== myFriendCode) set.add(c);
+                });
+            });
+            if (myFriendCode) set.delete(myFriendCode);
+            return Array.from(set);
+        }
+
         function attachNudgesListener(userId) {
             if (!fbDb || unsubscribeNudges) return;
             unsubscribeNudges = onSnapshot(collection(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'nudges'), (snap) => {
-                receivedNudges = snap.docs
+                const list = snap.docs
                     .map(d => ({ id: d.id, ...d.data() }))
-                    .filter(n => n.toUid === userId)
+                    .filter(n => n.toUid === userId || (myFriendCode && n.toCode === myFriendCode))
                     .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+                if (hasLoadedNudgesOnce && list.length > receivedNudges.length) {
+                    const newest = list[0];
+                    showToast(`👋 ${newest.fromName || '好友'} 提醒你：${newest.message || '快來背單字喔！'}`, 4500);
+                }
+                hasLoadedNudgesOnce = true;
+                receivedNudges = list;
                 updateNudgeBadge();
                 if (!document.getElementById('view-friends').classList.contains('hidden')) {
                     renderNudgesList();
@@ -3362,21 +3394,34 @@
             if (!raw || raw.length < 4) return showToast('請輸入正確的好友代碼');
             if (raw === myFriendCode) return showToast('不能加入自己的好友代碼喔！');
             const codes = getSavedFriendCodes();
-            if (codes.includes(raw)) {
-                loadFriendsProfiles();
-                return showToast('這位朋友已經在你的名單中了');
+            if (!codes.includes(raw)) {
+                codes.unshift(raw);
+                state.friendCodes = codes;
+                persistState();
             }
-            codes.unshift(raw);
-            state.friendCodes = codes;
-            persistState();
+            // 建立雙向雲端好友連結，讓對方打開 App 也會自動看到你
+            const pairId = [myFriendCode, raw].sort().join('_');
+            try {
+                await setDoc(doc(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'friendLinks', pairId), {
+                    codes: [myFriendCode, raw].sort(),
+                    createdAt: Date.now()
+                }, { merge: true });
+            } catch (e) {}
+
             document.getElementById('input-add-friend-code').value = '';
             loadFriendsProfiles();
-            showToast(`已加入好友代碼：${raw}`);
+            showToast(`已加入好友：${raw}（雙方皆已同步顯示）`);
         }
 
-        function removeFriendCode(code) {
+        async function removeFriendCode(code) {
             state.friendCodes = getSavedFriendCodes().filter(c => c !== code);
             persistState();
+            if (fbDb && myFriendCode) {
+                const pairId = [myFriendCode, code].sort().join('_');
+                try {
+                    await deleteDoc(doc(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'friendLinks', pairId));
+                } catch (e) {}
+            }
             loadFriendsProfiles();
             showToast('已移除好友');
         }
@@ -3384,12 +3429,11 @@
         function loadFriendsProfiles() {
             const listEl = document.getElementById('friends-list');
             if (!listEl) return;
-            const codes = getSavedFriendCodes();
+            const codes = getCombinedFriendCodes();
             if (!codes.length) {
                 listEl.innerHTML = `<div class="col-span-full text-center py-10 bg-white rounded-3xl border border-dashed border-slate-300 text-slate-400 text-xs">還沒有加入好友，輸入朋友的 6 碼代碼一起背單字吧！</div>`;
                 return;
             }
-            // 先立即渲染目前名單（避免等待 Firestore 時仍顯示「還沒有加入好友」）
             const existingMap = {};
             friendsProfiles.forEach(p => { if (p && p.code) existingMap[p.code] = p; });
             friendsProfiles = codes.map(code => existingMap[code] || { code, loading: true });
@@ -3400,11 +3444,13 @@
             unsubscribeFriends = onSnapshot(collection(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'friendProfiles'), (snap) => {
                 const map = {};
                 snap.docs.forEach(d => { map[d.id] = d.data(); });
-                friendsProfiles = codes.map(code => map[code] || { code, missing: true });
+                const latestCodes = getCombinedFriendCodes();
+                friendsProfiles = latestCodes.map(code => map[code] || { code, missing: true });
                 renderFriendsList();
             }, (err) => {
                 console.warn('讀取好友資料失敗：', err);
-                friendsProfiles = codes.map(code => ({ code, missing: true, error: true }));
+                const latestCodes = getCombinedFriendCodes();
+                friendsProfiles = latestCodes.map(code => ({ code, missing: true, error: true }));
                 renderFriendsList();
             });
         }
@@ -3460,7 +3506,7 @@
                                     🔥 ${f.streakCount || 0} 天
                                 </span>
                             </div>
-                            <button onclick="openNudgeModal('${escapeHtml(f.uid)}', '${escapeHtml(f.displayName || '學習者').replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/80 text-xs font-bold transition">
+                            <button onclick="openNudgeModal('${escapeHtml(f.uid)}', '${escapeHtml(f.code)}', '${escapeHtml(f.displayName || '學習者').replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/80 text-xs font-bold transition">
                                 👋 戳一下
                             </button>
                         </div>
@@ -3489,8 +3535,9 @@
             `).join('');
         }
 
-        function openNudgeModal(toUid, toName) {
+        function openNudgeModal(toUid, toCode, toName) {
             document.getElementById('nudge-target-uid').value = toUid;
+            document.getElementById('nudge-target-code').value = toCode || '';
             document.getElementById('nudge-target-name').textContent = toName;
             document.getElementById('nudge-custom-message').value = '今天還沒背單字喔！快點來打卡～';
             openModal('modal-nudge');
@@ -3502,13 +3549,15 @@
 
         async function confirmSendNudge() {
             const toUid = document.getElementById('nudge-target-uid').value;
+            const toCode = document.getElementById('nudge-target-code').value;
             const message = document.getElementById('nudge-custom-message').value.trim();
-            if (!toUid) return;
+            if (!toUid && !toCode) return;
             if (!message) return showToast('請輸入要傳送的提醒訊息');
             if (!fbDb || !currentUser || currentUser.isAnonymous) return showToast('請先登入 Google 帳號');
             try {
                 await addDoc(collection(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'nudges'), {
                     toUid,
+                    toCode,
                     fromUid: currentUser.uid,
                     fromName: currentUser.displayName || (currentUser.email ? currentUser.email.split('@')[0] : '好友'),
                     message,
