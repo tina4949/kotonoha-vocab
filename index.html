@@ -2333,123 +2333,29 @@
             btn.disabled = true;
             btn.innerHTML = '<span>⏳ 查詢中...</span>';
             try {
-                const models = ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
-                const promptText = `你是一位日語教材整理專家。請從這份檔案（PDF 或照片）中提取所有出現的日文單字、會話或文法，並以 JSON 回傳：{ "deckName": "建議的單字本名稱（若無標題可簡短命名）", "words": [{ "jp": "標準日文寫法", "kana": "平假名或片假名讀音", "masu": "若為動詞請提供ます形，否則空字串", "pos": "請從：名詞、一類動詞、二類動詞、三類動詞、い形容詞、な形容詞、副詞、句型、助詞、其他 中擇一", "meaning": "簡明繁體中文意思", "example": "若圖檔中有例句請附上，否則可留空或提供一句簡短例句" }] }`;
-                let data = null;
-                let lastErr = null;
-                for (const model of models) {
-                    try {
-                        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-                        const res = await fetch(url, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                contents: [{
-                                    parts: [
-                                        { text: promptText },
-                                        { inlineData: { mimeType: aiImportFileData.mimeType, data: aiImportFileData.base64 } }
-                                    ]
-                                }],
-                                generationConfig: { responseMimeType: 'application/json' }
-                            })
-                        });
-                        if (!res.ok) {
-                            const err = await res.json().catch(() => ({}));
-                            lastErr = new Error(err?.error?.message || `HTTP ${res.status}`);
-                            continue;
-                        }
-                        data = await res.json();
-                        break;
-                    } catch (e) {
-                        lastErr = e;
+                const res = await callGeminiJson(
+                    `你是一位日語辭典與教學專家。使用者輸入了「${queryWord}」（可能是日文漢字、平假名/片假名，或繁體中文）。請找出最常見對應的日文單字，並以 JSON 回傳：{ "jp": "標準日文寫法（含漢字）", "kana": "平假名或片假名讀音", "masu": "若為動詞請提供ます形，否則空字串", "pos": "請從：名詞、一類動詞、二類動詞、三類動詞、い形容詞、な形容詞、副詞、助詞、其他 中擇一", "meaning": "簡明繁體中文意思", "example": "一句自然簡短的日文例句。(繁體中文翻譯。)" }`
+                );
+                if (!res) return;
+                if (res.jp) document.getElementById('input-word-jp').value = res.jp;
+                if (res.kana) document.getElementById('input-word-kana').value = res.kana;
+                if (res.masu !== undefined) document.getElementById('input-word-masu').value = res.masu;
+                if (res.pos) {
+                    const posSel = document.getElementById('input-word-pos');
+                    if ([...posSel.options].some(o => o.value === res.pos)) {
+                        posSel.value = res.pos;
+                        toggleGrammarFields();
                     }
                 }
-                if (!data) throw lastErr || new Error('所有 AI 模型皆無法連線');
-                const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
-                const cleaned = text.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
-                const parsed = JSON.parse(cleaned);
-                aiImportParsedWords = Array.isArray(parsed.words) ? parsed.words : [];
-                window._aiImportSuggestedName = parsed.deckName || aiImportFileData.name.replace(/\.[^.]+$/, '');
-
-                if (!aiImportParsedWords.length) {
-                    status.textContent = '沒有辨識到單字，請確認檔案內容清晰後再試一次。';
-                    return;
-                }
-
-                status.classList.add('hidden');
-                preview.classList.remove('hidden');
-                confirmBtn.classList.remove('hidden');
-                document.getElementById('ai-import-count').textContent = `辨識到 ${aiImportParsedWords.length} 個單字（可勾選要匯入的項目）`;
-                document.getElementById('ai-import-list').innerHTML = aiImportParsedWords.map((w, i) => `
-                    <label class="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200/70 cursor-pointer hover:bg-slate-100/70">
-                        <input type="checkbox" class="ai-import-check mt-1 accent-slate-900" data-idx="${i}" checked>
-                        <div class="min-w-0 flex-1 space-y-0.5">
-                            <div class="flex flex-wrap items-center gap-1.5">
-                                <span class="text-sm font-bold text-slate-900 font-jp">${escapeHtml(w.jp || '')}</span>
-                                ${w.kana ? `<span class="text-[11px] text-slate-500 font-jp">${escapeHtml(w.kana)}</span>` : ''}
-                                ${w.pos ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold ${posBadgeClass(w.pos)}">${escapeHtml(w.pos)}</span>` : ''}
-                            </div>
-                            <div class="text-xs text-slate-700">${escapeHtml(w.meaning || '')}</div>
-                        </div>
-                    </label>
-                `).join('');
+                if (res.meaning) document.getElementById('input-word-meaning').value = res.meaning;
+                if (res.example) document.getElementById('input-word-example').value = res.example;
+                showToast('✨ AI 智慧填寫完成！');
             } catch (e) {
-                status.textContent = `辨識失敗：${e.message}`;
+                showToast('查詢失敗：' + (e.message || e));
             } finally {
                 btn.disabled = false;
-                btn.textContent = '✨ 開始辨識';
+                btn.innerHTML = origHtml;
             }
-        }
-
-        function toggleAllAiImportChecks() {
-            const boxes = [...document.querySelectorAll('.ai-import-check')];
-            if (!boxes.length) return;
-            const allChecked = boxes.every(b => b.checked);
-            boxes.forEach(b => b.checked = !allChecked);
-        }
-
-        function confirmAiImportWords() {
-            const checkedIndices = [...document.querySelectorAll('.ai-import-check')]
-                .filter(b => b.checked)
-                .map(b => parseInt(b.dataset.idx, 10));
-            if (!checkedIndices.length) return showToast('請至少勾選一個單字');
-
-            const targetId = document.getElementById('ai-import-target-deck').value;
-            let deck = null;
-            if (targetId === '__NEW__') {
-                deck = {
-                    id: uid(),
-                    name: window._aiImportSuggestedName || 'AI 匯入單字本',
-                    description: `由 ${aiImportFileData?.name || '檔案'} 自動辨識匯入`,
-                    words: []
-                };
-                state.decks.unshift(deck);
-            } else {
-                deck = state.decks.find(d => d.id === targetId);
-            }
-            if (!deck) return showToast('找不到目標單字本');
-
-            checkedIndices.forEach(idx => {
-                const w = aiImportParsedWords[idx];
-                if (!w || !w.jp) return;
-                deck.words.unshift({
-                    id: uid(),
-                    jp: w.jp || '',
-                    kana: w.kana || '',
-                    masu: w.masu || '',
-                    pos: w.pos || '',
-                    meaning: w.meaning || '',
-                    example: w.example || '',
-                    starred: false,
-                    level: 'new'
-                });
-                recordDailyActivity('added');
-            });
-
-            persistState();
-            closeModal('modal-ai-import');
-            renderHome();
-            showToast(`已成功匯入 ${checkedIndices.length} 個單字到「${deck.name}」！`);
         }
 
         async function generateAiExample(isGrammarMultiple = false) {
@@ -2871,6 +2777,59 @@
             } finally {
                 btn.disabled = false; btn.textContent = '✨ 開始辨識';
             }
+        }
+
+        function toggleAllAiImportChecks() {
+            const checks = Array.from(document.querySelectorAll('.ai-import-check'));
+            if (!checks.length) return;
+            const allChecked = checks.every(c => c.checked);
+            checks.forEach(c => { c.checked = !allChecked; });
+        }
+
+        function confirmAiImportWords() {
+            const checked = Array.from(document.querySelectorAll('.ai-import-check:checked'));
+            if (!checked.length) {
+                showToast('請至少勾選一個單字');
+                return;
+            }
+            const targetId = document.getElementById('ai-import-target-deck').value;
+            let deck = null;
+            if (targetId === '__NEW__' || !targetId) {
+                const newName = window._aiImportSuggestedName || `AI匯入單字本 (${todayStr()})`;
+                deck = { id: uid(), name: newName, description: '由 AI 自動辨識 PDF/照片匯入', words: [] };
+                state.decks.unshift(deck);
+            } else {
+                deck = state.decks.find(d => d.id === targetId) || state.decks[0];
+            }
+            if (!deck) {
+                deck = { id: uid(), name: `AI匯入單字本 (${todayStr()})`, description: '由 AI 自動辨識 PDF/照片匯入', words: [] };
+                state.decks.unshift(deck);
+            }
+
+            let addedCount = 0;
+            checked.forEach(cb => {
+                const idx = parseInt(cb.dataset.idx, 10);
+                const w = aiImportParsedWords[idx];
+                if (!w || (!w.jp && !w.meaning)) return;
+                deck.words.unshift({
+                    id: uid(),
+                    jp: w.jp || '',
+                    kana: w.kana || '',
+                    masu: w.masu || '',
+                    pos: w.pos || '',
+                    meaning: w.meaning || '',
+                    example: w.example || '',
+                    starred: false,
+                    level: 'new'
+                });
+                recordDailyActivity('added');
+                addedCount++;
+            });
+
+            persistState();
+            closeModal('modal-ai-import');
+            renderHome();
+            showToast(`已成功匯入 ${addedCount} 個單字到「${deck.name}」！`);
         }
 
         Object.assign(window, {
