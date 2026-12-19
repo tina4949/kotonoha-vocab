@@ -213,6 +213,9 @@
                     </div>
                 </div>
                 <div class="flex items-center gap-2 flex-wrap">
+                    <button onclick="openSharePublicModal()" class="px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-800 text-xs font-bold flex items-center gap-1 transition">
+                        <span>🌐 分享至公用</span>
+                    </button>
                     <button onclick="openQuizSetupModal()" class="px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center gap-1.5 transition shadow-sm">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path>
@@ -368,9 +371,12 @@
                 <button onclick="closeModal('modal-public-preview')" class="p-1 text-slate-400 hover:text-slate-600 shrink-0">✕</button>
             </div>
             <div id="pub-preview-words" class="p-4 sm:p-5 overflow-y-auto space-y-2.5 flex-1"></div>
-            <div class="p-4 border-t border-slate-100 flex items-center justify-end gap-2 bg-slate-50/70 shrink-0">
-                <button onclick="closeModal('modal-public-preview')" class="px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-100">關閉</button>
-                <button id="pub-preview-import-btn" class="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">＋ 加入我的單字本</button>
+            <div class="p-4 border-t border-slate-100 flex items-center justify-between gap-2 bg-slate-50/70 shrink-0">
+                <button id="pub-preview-unshare-btn" class="hidden px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/80 text-xs font-bold transition">取消分享</button>
+                <div class="flex items-center gap-2 ml-auto">
+                    <button onclick="closeModal('modal-public-preview')" class="px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-100">關閉</button>
+                    <button id="pub-preview-import-btn" class="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">＋ 加入我的單字本</button>
+                </div>
             </div>
         </div>
     </div>
@@ -590,6 +596,42 @@
         </div>
     </div>
 
+    <!-- 彈窗：分享至公用單字庫 -->
+    <div id="modal-share-public" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
+        <div class="bg-white rounded-3xl w-full max-w-md p-6 space-y-4 shadow-xl">
+            <div class="flex items-center justify-between">
+                <h3 class="text-lg font-bold text-slate-900">🌐 分享至公用單字庫</h3>
+                <button onclick="closeModal('modal-share-public')" class="p-1 text-slate-400 hover:text-slate-600">✕</button>
+            </div>
+            <p class="text-xs text-slate-500">公開後，所有登入或瀏覽「公用單字庫」的使用者都能預覽並加入這本單字本。</p>
+            <input type="hidden" id="share-public-deck-id">
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">單字本</label>
+                <div id="share-public-deck-name" class="px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold text-slate-800"></div>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">選擇分類標籤</label>
+                <select id="share-public-level" class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-slate-900">
+                    <option value="通用">通用 / 自訂分享</option>
+                    <option value="a~o">a~o</option>
+                    <option value="ka~ko">ka~ko</option>
+                    <option value="sa~so">sa~so</option>
+                    <option value="ta~to">ta~to</option>
+                    <option value="na~no">na~no</option>
+                    <option value="ha~ho">ha~ho</option>
+                    <option value="ma~mo">ma~mo</option>
+                    <option value="ya~yo">ya~yo</option>
+                    <option value="ra~ro">ra~ro</option>
+                    <option value="wa">wa</option>
+                </select>
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button onclick="closeModal('modal-share-public')" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100">取消</button>
+                <button onclick="confirmShareDeckToPublic()" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">確認公開分享</button>
+            </div>
+        </div>
+    </div>
+
     <!-- 彈窗：AI 匯入 PDF / 照片 -->
     <div id="modal-ai-import" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/40 backdrop-blur-sm sm:p-4">
         <div class="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-lg max-h-[90vh] flex flex-col shadow-xl overflow-hidden">
@@ -641,7 +683,7 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, setPersistence, browserLocalPersistence } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, doc, setDoc, onSnapshot, collection, addDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { getFirestore, doc, setDoc, onSnapshot, collection, addDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         const DEFAULT_FIREBASE_CONFIG = {
             apiKey: "AIzaSyAXFZevRaJu8pODdXJSBCdJuxBtLikdeoI",
@@ -1787,6 +1829,9 @@
                                 <p class="text-xs text-slate-500 mt-0.5 truncate">${escapeHtml(d.description || '無備註描述')}</p>
                             </div>
                             <div class="flex items-center gap-1 shrink-0" onclick="event.stopPropagation()">
+                                <button onclick="openSharePublicModal('${d.id}')" title="分享至公用單字庫" class="p-1.5 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 transition">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"></path></svg>
+                                </button>
                                 <button onclick="openDeckModal('${d.id}')" title="編輯" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
                                 </button>
@@ -2164,12 +2209,16 @@
             container.innerHTML = filtered.map(d => {
                 const wc = (d.words || []).length;
                 const preview = (d.words || []).slice(0, 4).map(w => escapeHtml(w.jp)).join('、');
+                const isOwner = Boolean(currentUser && !currentUser.isAnonymous && d.authorUid && d.authorUid === currentUser.uid);
                 return `
                     <div onclick="previewPublicDeck('${escapeHtml(d.id)}')" class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm hover:shadow-md hover:border-slate-300 transition cursor-pointer flex flex-col justify-between gap-4">
                         <div class="space-y-1.5">
                             <div class="flex items-center justify-between gap-2">
                                 <span class="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70 text-[11px] font-bold">${escapeHtml(d.level || '通用')}</span>
-                                <span class="text-[11px] text-slate-400">分享者：${escapeHtml(d.author || '匿名')}</span>
+                                <div class="flex items-center gap-2" onclick="event.stopPropagation()">
+                                    <span class="text-[11px] text-slate-400">分享者：${escapeHtml(d.author || '匿名')}</span>
+                                    ${isOwner ? `<button onclick="unsharePublicDeck('${escapeHtml(d.id)}')" title="取消分享並改回私人" class="px-2 py-0.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/70 text-[10px] font-bold transition">取消分享</button>` : ''}
+                                </div>
                             </div>
                             <h3 class="font-bold text-slate-900 text-base">${escapeHtml(d.name)}</h3>
                             <p class="text-xs text-slate-500">${escapeHtml(d.description || '')}</p>
@@ -2228,6 +2277,18 @@
                 closeModal('modal-public-preview');
             };
 
+            const unshareBtn = document.getElementById('pub-preview-unshare-btn');
+            const isOwner = Boolean(currentUser && !currentUser.isAnonymous && pub.authorUid && pub.authorUid === currentUser.uid);
+            if (isOwner) {
+                unshareBtn.classList.remove('hidden');
+                unshareBtn.onclick = async () => {
+                    await unsharePublicDeck(pubId);
+                    closeModal('modal-public-preview');
+                };
+            } else {
+                unshareBtn.classList.add('hidden');
+            }
+
             openModal('modal-public-preview');
         }
 
@@ -2235,10 +2296,10 @@
             const allPublic = [...cloudPublicDecks, ...BUILTIN_PUBLIC_DECKS];
             const pub = allPublic.find(d => d.id === pubId);
             if (!pub) return showToast('找不到此公用單字庫');
-            state.decks.unshift({
+            const newDeck = {
                 id: uid(),
                 name: pub.name,
-                description: pub.description || `從公用單字庫（${pub.level || '通用'}）匯入`,
+                description: pub.description || `匯入自公用單字庫（${pub.level || '通用'}）`,
                 words: (pub.words || []).map(w => ({
                     id: uid(),
                     jp: w.jp || '',
@@ -2250,13 +2311,36 @@
                     starred: false,
                     level: 'new'
                 }))
-            });
+            };
+            state.decks.unshift(newDeck);
             persistState();
             renderHome();
             showToast(`已將「${pub.name}」加入我的單字本！`);
         }
 
-        async function shareDeckToPublic(deckId, level = 'N5') {
+        function openSharePublicModal(deckId = null) {
+            const targetId = deckId || currentDeckId;
+            const d = state.decks.find(x => x.id === targetId);
+            if (!d) return showToast('找不到此單字本');
+            if (!(d.words || []).length) return showToast('單字本是空的，請先新增單字再分享');
+            if (!fbDb || !currentUser || currentUser.isAnonymous) {
+                showToast('請先登入 Google 帳號才能分享至雲端公用庫');
+                openSettingsModal();
+                return;
+            }
+            document.getElementById('share-public-deck-id').value = d.id;
+            document.getElementById('share-public-deck-name').textContent = `${d.name}（${d.words.length} 字）`;
+            openModal('modal-share-public');
+        }
+
+        async function confirmShareDeckToPublic() {
+            const deckId = document.getElementById('share-public-deck-id').value;
+            const level = document.getElementById('share-public-level').value || '通用';
+            await shareDeckToPublic(deckId, level);
+            closeModal('modal-share-public');
+        }
+
+        async function shareDeckToPublic(deckId, level = '通用') {
             const d = state.decks.find(x => x.id === deckId);
             if (!d || !(d.words || []).length) return showToast('單字本是空的，無法分享');
             if (!fbDb || !currentUser || currentUser.isAnonymous) {
@@ -2268,12 +2352,30 @@
                     description: d.description || '',
                     level,
                     author: currentUser.displayName || currentUser.email || '熱心學習者',
+                    authorUid: currentUser.uid,
                     words: d.words.map(({ jp, kana, masu, pos, meaning, example }) => ({ jp, kana, masu: masu || '', pos: pos || '', meaning, example: example || '' })),
                     createdAt: Date.now()
                 });
                 showToast(`已將「${d.name}」分享至公用單字庫！`);
             } catch (e) {
                 showToast('分享失敗：' + (e.message || e.code));
+            }
+        }
+
+        async function unsharePublicDeck(pubId) {
+            const pub = cloudPublicDecks.find(d => d.id === pubId);
+            if (!pub) return showToast('找不到此雲端公用單字本');
+            if (!fbDb || !currentUser || currentUser.isAnonymous) {
+                return showToast('請先登入原分享的 Google 帳號');
+            }
+            if (pub.authorUid && pub.authorUid !== currentUser.uid) {
+                return showToast('只能取消自己分享的單字本');
+            }
+            try {
+                await deleteDoc(doc(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'sharedDecks', pubId));
+                showToast(`已取消分享「${pub.name}」，該單字本已改回私人`);
+            } catch (e) {
+                showToast('取消分享失敗：' + (e.message || e.code));
             }
         }
 
@@ -2841,7 +2943,7 @@
             openQuizSetupModal, startSmartReview, startParticleQuizDirect, startCustomQuiz,
             answerParticleQuiz, answerChoice, rateWord, nextQuizQuestion,
             openGrammarLibraryView, toggleParticleGroup, openNewGrammarFromLibrary,
-            openPublicLibraryView, filterPublicLevel, previewPublicDeck, importPublicDeck, shareDeckToPublic,
+            openPublicLibraryView, filterPublicLevel, previewPublicDeck, importPublicDeck, shareDeckToPublic, unsharePublicDeck, openSharePublicModal, confirmShareDeckToPublic,
             openSettingsModal, saveSettings, loginWithGoogle, logoutGoogle,
             dailyCheckIn, openReviewReportModal, exportAllData, importJsonFile,
             openAiImportModal, handleAiImportFileSelect, runAiImportParse, toggleAllAiImportChecks, confirmAiImportWords
