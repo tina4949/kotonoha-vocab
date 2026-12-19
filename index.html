@@ -384,6 +384,27 @@
                     <div id="friends-nudges-list" class="space-y-2"></div>
                 </div>
 
+                <!-- 收到的單字挑戰 -->
+                <div id="friends-gifts-box" class="hidden bg-violet-50 rounded-3xl p-5 border border-violet-200/80 space-y-3">
+                    <div class="text-xs font-bold text-violet-900 flex items-center gap-1.5">
+                        <span>🎁</span>
+                        <span>收到的單字挑戰（每對一題 +1 分）</span>
+                    </div>
+                    <div id="friends-gifts-list" class="space-y-2"></div>
+                </div>
+
+                <!-- 本週好友積分排行榜 -->
+                <div id="friends-leaderboard-box" class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm space-y-3">
+                    <div class="flex items-center justify-between">
+                        <div class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                            <span>🏆</span>
+                            <span>本週好友挑戰排行榜</span>
+                        </div>
+                        <span id="leaderboard-week-label" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500"></span>
+                    </div>
+                    <div id="friends-leaderboard-list" class="space-y-2"></div>
+                </div>
+
                 <!-- 好友打卡狀態列表 -->
                 <div class="space-y-3">
                     <div class="text-xs font-bold text-slate-500 px-1">好友打卡狀態</div>
@@ -766,6 +787,40 @@
         </div>
     </div>
 
+    <!-- 彈窗：送單字給好友（每日最多 5 個） -->
+    <div id="modal-send-words" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/40 backdrop-blur-sm sm:p-4">
+        <div class="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-md max-h-[90vh] flex flex-col shadow-xl overflow-hidden">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between shrink-0">
+                <div>
+                    <h3 class="text-lg font-bold text-slate-900">🎁 送單字挑戰好友</h3>
+                    <p class="text-[11px] text-slate-500 mt-0.5">對象：<span id="send-words-target-name" class="font-bold text-slate-800"></span></p>
+                </div>
+                <button onclick="closeModal('modal-send-words')" class="p-1 text-slate-400 hover:text-slate-600">✕</button>
+            </div>
+            <input type="hidden" id="send-words-target-uid">
+            <input type="hidden" id="send-words-target-code">
+            <div class="p-4 sm:p-5 space-y-3 overflow-y-auto flex-1">
+                <div class="flex items-center justify-between text-xs bg-violet-50 text-violet-900 border border-violet-200/70 rounded-2xl px-3.5 py-2.5">
+                    <span>今日剩餘可送額度：<strong id="send-words-quota" class="font-extrabold">5</strong> / 5 字</span>
+                    <span id="send-words-selected-count" class="font-bold text-violet-700">已選 0 字</span>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">篩選單字本</label>
+                    <select id="send-words-deck-filter" onchange="renderSendWordsPicker()" class="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white focus:outline-none"></select>
+                </div>
+                <div id="send-words-picker-list" class="space-y-1.5 max-h-56 overflow-y-auto pr-1"></div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">附上一句話（選填）</label>
+                    <input type="text" id="send-words-message" maxlength="60" placeholder="例如：這幾個字超容易忘，考考你！" class="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-violet-500">
+                </div>
+            </div>
+            <div class="p-4 border-t border-slate-100 flex justify-end gap-2 bg-slate-50/70 shrink-0">
+                <button onclick="closeModal('modal-send-words')" class="px-4 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-100">取消</button>
+                <button onclick="confirmSendWordsToFriend()" id="btn-confirm-send-words" class="px-5 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold">送出單字挑戰</button>
+            </div>
+        </div>
+    </div>
+
     <!-- 訊息提示 Toast -->
     <div id="toast" class="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 hidden max-w-[90vw] px-4 py-2.5 rounded-2xl bg-slate-900 text-white text-xs font-semibold shadow-lg text-center"></div>
 
@@ -793,7 +848,9 @@
                 decks: [],
                 streak: { count: 0, lastDate: '' },
                 activity: {},
-                friendCodes: []
+                friendCodes: [],
+                sentWordsLog: { date: '', count: 0 },
+                weeklyChallenge: { weekKey: '', score: 0 }
             };
         }
 
@@ -806,13 +863,16 @@
         let myFriendCode = '';
         let friendsProfiles = [];
         let receivedNudges = [];
+        let receivedGifts = [];
         let unsubscribeNudges = null;
+        let unsubscribeGifts = null;
         let unsubscribeFriends = null;
         let unsubscribeFriendLinks = null;
         let cloudFriendLinks = [];
         let pendingIncomingRequests = [];
         let pendingOutgoingRequests = [];
         let hasLoadedNudgesOnce = false;
+        let hasLoadedGiftsOnce = false;
         let hasLoadedRequestsOnce = false;
         const BUILTIN_PUBLIC_DECKS = [
             {
@@ -2440,6 +2500,7 @@
         function detachAllUserListeners() {
             if (unsubscribeVault) { unsubscribeVault(); unsubscribeVault = null; }
             if (unsubscribeNudges) { unsubscribeNudges(); unsubscribeNudges = null; }
+            if (unsubscribeGifts) { unsubscribeGifts(); unsubscribeGifts = null; }
             if (unsubscribeFriends) { unsubscribeFriends(); unsubscribeFriends = null; }
             if (unsubscribeFriendLinks) { unsubscribeFriendLinks(); unsubscribeFriendLinks = null; }
         }
@@ -2460,10 +2521,12 @@
                     myFriendCode = '';
                     friendsProfiles = [];
                     receivedNudges = [];
+                    receivedGifts = [];
                     cloudFriendLinks = [];
                     pendingIncomingRequests = [];
                     pendingOutgoingRequests = [];
                     hasLoadedNudgesOnce = false;
+                    hasLoadedGiftsOnce = false;
                     hasLoadedRequestsOnce = false;
                     currentDeckId = null;
                     updateNudgeBadge();
@@ -3305,13 +3368,44 @@
             await syncMyFriendProfile();
             attachFriendLinksListener();
             attachNudgesListener(user.uid);
+            attachGiftsListener(user.uid);
             loadFriendsProfiles();
+        }
+
+        function getCurrentWeekKey() {
+            const now = new Date();
+            const utc = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+            const dayNum = utc.getUTCDay() || 7;
+            utc.setUTCDate(utc.getUTCDate() + 4 - dayNum);
+            const yearStart = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1));
+            const weekNo = Math.ceil((((utc - yearStart) / 86400000) + 1) / 7);
+            return `${utc.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+        }
+
+        function getMyWeeklyScore() {
+            const wk = getCurrentWeekKey();
+            if (!state.weeklyChallenge || state.weeklyChallenge.weekKey !== wk) {
+                state.weeklyChallenge = { weekKey: wk, score: 0 };
+            }
+            return state.weeklyChallenge.score || 0;
+        }
+
+        function addMyWeeklyScore(points) {
+            if (!points || points <= 0) return;
+            const wk = getCurrentWeekKey();
+            if (!state.weeklyChallenge || state.weeklyChallenge.weekKey !== wk) {
+                state.weeklyChallenge = { weekKey: wk, score: 0 };
+            }
+            state.weeklyChallenge.score += points;
+            persistState();
         }
 
         async function syncMyFriendProfile() {
             if (!fbDb || !currentUser || currentUser.isAnonymous) return;
             if (!myFriendCode) myFriendCode = generateFriendCode(currentUser.uid);
             const totalWords = state.decks.reduce((sum, d) => sum + (d.words?.length || 0), 0);
+            const weekKey = getCurrentWeekKey();
+            const weeklyScore = getMyWeeklyScore();
             try {
                 await setDoc(doc(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'friendProfiles', myFriendCode), {
                     uid: currentUser.uid,
@@ -3321,6 +3415,8 @@
                     streakCount: state.streak?.count || 0,
                     lastCheckIn: state.streak?.lastDate || '',
                     totalWords,
+                    weekKey,
+                    weeklyScore,
                     updatedAt: Date.now()
                 }, { merge: true });
             } catch (e) {}
@@ -3506,7 +3602,7 @@
         function updateNudgeBadge() {
             const badge = document.getElementById('friends-nudge-badge');
             if (!badge) return;
-            const total = receivedNudges.length + pendingIncomingRequests.length;
+            const total = receivedNudges.length + pendingIncomingRequests.length + receivedGifts.length;
             if (total > 0) {
                 badge.textContent = total > 9 ? '9+' : total;
                 badge.classList.remove('hidden');
@@ -3525,6 +3621,8 @@
                 document.getElementById('my-friend-code').textContent = myFriendCode;
                 renderFriendRequestsList();
                 renderNudgesList();
+                renderGiftsList();
+                renderWeeklyLeaderboard();
                 loadFriendsProfiles();
             }
             showView('friends');
@@ -3692,12 +3790,14 @@
                 friendsProfiles = getCombinedFriendCodes().map(c => map[c] || { code: c, displayName: c, missing: true });
                 if (!document.getElementById('view-friends').classList.contains('hidden')) {
                     renderFriendsList();
+                    renderWeeklyLeaderboard();
                 }
             }, (err) => {
                 console.warn('讀取好友資料失敗：', err);
                 friendsProfiles = getCombinedFriendCodes().map(c => ({ code: c, displayName: c, error: true }));
                 if (!document.getElementById('view-friends').classList.contains('hidden')) {
                     renderFriendsList();
+                    renderWeeklyLeaderboard();
                 }
             });
         }
@@ -3742,6 +3842,7 @@
                                       </div>`
                             }
                             <button onclick="openNudgeModal('${escapeHtml(f.uid || '')}', '${escapeHtml(code)}', '${escapeHtml(f.displayName || code).replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/70 text-[11px] font-bold whitespace-nowrap transition shrink-0">👋 戳一下</button>
+                            <button onclick="openSendWordsModal('${escapeHtml(f.uid || '')}', '${escapeHtml(code)}', '${escapeHtml(f.displayName || code).replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-xl bg-violet-50 hover:bg-violet-100 text-violet-700 border border-violet-200/70 text-[11px] font-bold whitespace-nowrap transition shrink-0">🎁 送單字</button>
                         </div>
                     </div>
                 `;
@@ -3823,192 +3924,217 @@
             showToast('已清除所有提醒訊息');
         }
 
-        async function callGeminiJson(promptText) {
-            const apiKey = requireGeminiKey();
-            if (!apiKey) return null;
-            const models = ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
-            let lastErr = null;
-            for (const model of models) {
-                try {
-                    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-                    const res = await fetch(url, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            contents: [{ parts: [{ text: promptText }] }],
-                            generationConfig: { responseMimeType: 'application/json' }
-                        })
-                    });
-                    if (!res.ok) {
-                        const err = await res.json().catch(() => ({}));
-                        lastErr = new Error(err?.error?.message || `HTTP ${res.status}`);
-                        continue;
-                    }
-                    const data = await res.json();
-                    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
-                    const cleaned = text.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
-                    return JSON.parse(cleaned);
-                } catch (e) {
-                    lastErr = e;
-                }
+        // --- 送單字突襲（每日上限 5 字）與每週積分排行榜 ---
+        function getTodaySentQuotaRemaining() {
+            const today = todayStr();
+            if (!state.sentWordsLog || state.sentWordsLog.date !== today) {
+                state.sentWordsLog = { date: today, count: 0 };
             }
-            throw lastErr || new Error('所有 AI 模型皆無法連線');
+            return Math.max(0, 5 - (state.sentWordsLog.count || 0));
         }
 
-        async function autoFillWordWithAi() {
-            const jpInput = document.getElementById('input-word-jp').value.trim();
-            const kanaInput = document.getElementById('input-word-kana').value.trim();
-            const meaningInput = document.getElementById('input-word-meaning').value.trim();
-            const queryWord = jpInput || kanaInput || meaningInput;
-            if (!queryWord) {
-                showToast('請先輸入日文單字、假名或中文');
+        function attachGiftsListener(userId) {
+            if (!fbDb || unsubscribeGifts) return;
+            unsubscribeGifts = onSnapshot(collection(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'wordGifts'), (snap) => {
+                const list = snap.docs
+                    .map(d => ({ id: d.id, ...d.data() }))
+                    .filter(g => (g.toUid === userId || (myFriendCode && g.toCode === myFriendCode)) && !g.completed)
+                    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+                if (hasLoadedGiftsOnce && list.length > receivedGifts.length) {
+                    const newest = list[0];
+                    const title = `🎁 ${newest.fromName || '好友'} 送了單字挑戰！`;
+                    const body = `共 ${(newest.words || []).length} 個單字，每對一題 +1 分！`;
+                    showToast(`${title} ${body}`, 4500);
+                    showSystemNotification(title, body);
+                }
+                hasLoadedGiftsOnce = true;
+                receivedGifts = list;
+                updateNudgeBadge();
+                if (!document.getElementById('view-friends').classList.contains('hidden')) {
+                    renderGiftsList();
+                }
+            }, () => {});
+        }
+
+        function renderGiftsList() {
+            const box = document.getElementById('friends-gifts-box');
+            const list = document.getElementById('friends-gifts-list');
+            if (!box || !list) return;
+            if (!receivedGifts.length) {
+                box.classList.add('hidden');
                 return;
             }
-            const btn = document.getElementById('btn-ai-autofill');
-            const origHtml = btn.innerHTML;
-            btn.disabled = true;
-            btn.innerHTML = '<span>⏳ 查詢中...</span>';
-            try {
-                const res = await callGeminiJson(
-                    `你是一位日語辭典與教學專家。使用者輸入了「${queryWord}」（可能是日文漢字、平假名/片假名，或繁體中文）。請找出最常見對應的日文單字，並以 JSON 回傳：{ "jp": "標準日文寫法（含漢字）", "kana": "平假名或片假名讀音", "masu": "若為動詞請提供ます形，否則空字串", "pos": "請從：名詞、一類動詞、二類動詞、三類動詞、い形容詞、な形容詞、副詞、助詞、其他 中擇一", "meaning": "簡明繁體中文意思", "example": "一句自然簡短的日文例句。(繁體中文翻譯。)" }`
-                );
-                if (!res) return;
-                if (res.jp) document.getElementById('input-word-jp').value = res.jp;
-                if (res.kana) document.getElementById('input-word-kana').value = res.kana;
-                if (res.masu !== undefined) document.getElementById('input-word-masu').value = res.masu;
-                if (res.pos) {
-                    const posSel = document.getElementById('input-word-pos');
-                    if ([...posSel.options].some(o => o.value === res.pos)) {
-                        posSel.value = res.pos;
-                        toggleGrammarFields();
-                    }
-                }
-                if (res.meaning) document.getElementById('input-word-meaning').value = res.meaning;
-                if (res.example) document.getElementById('input-word-example').value = res.example;
-                showToast('✨ AI 智慧填寫完成！');
-            } catch (e) {
-                showToast('查詢失敗：' + (e.message || e));
-            } finally {
-                btn.disabled = false;
-                btn.innerHTML = origHtml;
-            }
-        }
-
-        async function generateAiExample(isGrammarMultiple = false) {
-            const pos = document.getElementById('input-word-pos').value;
-            const query = isGrammarMultiple
-                ? document.getElementById('input-word-formula').value.trim()
-                : document.getElementById('input-word-jp').value.trim();
-            if (!query) {
-                return showToast(isGrammarMultiple ? '請先填寫句型公式 / 接續說明' : '請先填寫日文單字或助詞');
-            }
-            const btn = isGrammarMultiple ? null : document.getElementById('btn-ai-example');
-            if (btn) { btn.disabled = true; btn.textContent = '⏳ 生成中...'; }
-            try {
-                if (isGrammarMultiple) {
-                    const res = await callGeminiJson(
-                        `你是一位日語老師。請針對日文句型「${query}」提供 2 到 3 句自然實用的對照例句（每句格式：日文例句。(繁體中文翻譯。)），並以 JSON 回傳：{ "examples": ["例句1", "例句2"] }`
-                    );
-                    if (res?.examples && Array.isArray(res.examples)) {
-                        document.getElementById('input-word-examples').value = res.examples.join('\n');
-                        showToast('✨ 已生成對照例句');
-                    }
-                } else {
-                    const meaning = document.getElementById('input-word-meaning').value.trim();
-                    const res = await callGeminiJson(
-                        `你是一位日語老師。請針對日文${pos || '單字'}「${query}」（意思：${meaning || '常見用法'}）造一句自然簡短的日文例句，並以 JSON 回傳：{ "example": "日文例句。(繁體中文翻譯。)" }`
-                    );
-                    if (res?.example) {
-                        document.getElementById('input-word-example').value = res.example;
-                        showToast('✨ 已生成例句');
-                    }
-                }
-            } catch (e) {
-                showToast('生成失敗：' + (e.message || e));
-            } finally {
-                if (btn) { btn.disabled = false; btn.textContent = '✨ AI 造例句'; }
-            }
-        }
-
-        function openTranslateModal() {
-            const sel = document.getElementById('translate-target-deck');
-            if (sel) {
-                sel.innerHTML = state.decks.length
-                    ? state.decks.map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('')
-                    : `<option value="">請先建立單字本</option>`;
-            }
-            document.getElementById('translate-result')?.classList.add('hidden');
-            openModal('modal-translate');
-        }
-
-        async function runAiTranslate() {
-            const input = document.getElementById('translate-input').value.trim();
-            if (!input) return showToast('請輸入要翻譯的中文句子');
-            const btn = document.getElementById('btn-run-translate');
-            btn.disabled = true; btn.textContent = '翻譯中...';
-            try {
-                const res = await callGeminiJson(
-                    `請將這句中文翻譯成自然日文並拆解重點單字（忽略基本助詞），以 JSON 回傳：{ "jp": "日文翻譯", "kana": "假名讀音", "words": [{ "jp": "單字", "kana": "假名", "masu": "動詞ます形或空字串", "pos": "詞性", "meaning": "中文意思" }] }。中文：「${input}」`
-                );
-                if (!res) return;
-                const resultEl = document.getElementById('translate-result');
-                resultEl.innerHTML = `
-                    <div class="p-4 rounded-2xl bg-slate-50 space-y-1">
-                        <div class="text-base font-bold text-slate-900 font-jp">${escapeHtml(res.jp || '')}</div>
-                        <div class="text-xs text-slate-500 font-jp">${escapeHtml(res.kana || '')}</div>
+            box.classList.remove('hidden');
+            list.innerHTML = receivedGifts.map(g => `
+                <div class="p-3.5 rounded-2xl bg-white border border-violet-200/70 flex items-center justify-between gap-2">
+                    <div class="space-y-0.5 min-w-0">
+                        <div class="text-xs font-bold text-slate-900 truncate">${escapeHtml(g.fromName || '好友')} <span class="font-normal text-slate-400">送出 ${(g.words || []).length} 個單字</span></div>
+                        ${g.message ? `<div class="text-[11px] text-violet-800 truncate">「${escapeHtml(g.message)}」</div>` : ''}
                     </div>
-                    <div class="space-y-2">
-                        ${(res.words || []).map((w, idx) => `
-                            <div class="flex items-center justify-between gap-2 p-3 rounded-xl border border-slate-200">
-                                <div class="min-w-0">
-                                    <div class="text-sm font-bold text-slate-900 font-jp">${escapeHtml(w.jp)} <span class="text-xs font-normal text-slate-500">${escapeHtml(w.kana || '')}</span></div>
-                                    <div class="text-xs text-slate-600">${escapeHtml(w.meaning || '')}</div>
-                                </div>
-                                <button onclick='addTranslatedWord(${JSON.stringify(w).replace(/'/g, "&#39;")})' class="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white text-[11px] font-bold shrink-0">＋ 加入</button>
-                            </div>
-                        `).join('')}
-                    </div>
-                `;
-                resultEl.classList.remove('hidden');
-            } catch (e) {
-                showToast('翻譯失敗：' + (e.message || e));
-            } finally {
-                btn.disabled = false; btn.textContent = '翻譯並拆解';
-            }
+                    <button onclick="startGiftQuiz('${escapeHtml(g.id)}')" class="px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-[11px] font-bold whitespace-nowrap transition shrink-0">開始測驗</button>
+                </div>
+            `).join('');
         }
 
-        function addTranslatedWord(w) {
-            const deckId = document.getElementById('translate-target-deck').value;
-            const d = state.decks.find(x => x.id === deckId) || state.decks[0];
-            if (!d) return showToast('請先建立單字本');
-            d.words.unshift({
-                id: uid(), jp: w.jp || '', kana: w.kana || '', masu: w.masu || '',
-                pos: w.pos || '', meaning: w.meaning || '', example: '', starred: false, level: 'new'
+        function renderWeeklyLeaderboard() {
+            const wk = getCurrentWeekKey();
+            const labelEl = document.getElementById('leaderboard-week-label');
+            if (labelEl) labelEl.textContent = wk;
+            const listEl = document.getElementById('friends-leaderboard-list');
+            if (!listEl) return;
+
+            const rows = [];
+            if (currentUser && !currentUser.isAnonymous) {
+                rows.push({
+                    isMe: true,
+                    code: myFriendCode,
+                    name: (currentUser.displayName || (currentUser.email ? currentUser.email.split('@')[0] : '我')) + ' (我)',
+                    photoURL: currentUser.photoURL || '',
+                    score: getMyWeeklyScore()
+                });
+            }
+            friendsProfiles.forEach(f => {
+                if (f.error || f.missing) return;
+                rows.push({
+                    isMe: false,
+                    code: f.code,
+                    name: f.displayName || f.code,
+                    photoURL: f.photoURL || '',
+                    score: f.weekKey === wk ? (f.weeklyScore || 0) : 0
+                });
             });
-            recordDailyActivity('added');
-            persistState();
-            showToast(`已加入「${w.jp}」到 ${d.name}`);
+
+            rows.sort((a, b) => b.score - a.score);
+            if (!rows.length) {
+                listEl.innerHTML = `<div class="text-center py-4 text-xs text-slate-400">加入好友後即可查看本週積分排名</div>`;
+                return;
+            }
+            const medals = ['🥇', '🥈', '🥉'];
+            listEl.innerHTML = rows.map((r, idx) => `
+                <div class="flex items-center justify-between gap-2 p-2.5 rounded-2xl ${r.isMe ? 'bg-violet-50/80 border border-violet-200/70' : 'bg-slate-50 border border-slate-100'}">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <span class="w-6 text-center text-sm font-extrabold ${idx < 3 ? '' : 'text-slate-400 text-xs'}">${medals[idx] || (idx + 1)}</span>
+                        <div class="w-7 h-7 rounded-full bg-slate-200 overflow-hidden flex items-center justify-center text-[11px] font-bold text-slate-600 shrink-0">
+                            ${r.photoURL ? `<img src="${escapeHtml(r.photoURL)}" class="w-full h-full object-cover">` : escapeHtml((r.name || '?').slice(0, 1))}
+                        </div>
+                        <span class="text-xs font-bold text-slate-900 truncate">${escapeHtml(r.name)}</span>
+                    </div>
+                    <span class="text-xs font-extrabold text-violet-700 shrink-0">${r.score} 分</span>
+                </div>
+            `).join('');
         }
 
-        function openQuizSetupModal(presetDeckId = null) {
-            const activeDeckId = presetDeckId || (!document.getElementById('view-deck').classList.contains('hidden') ? currentDeckId : null);
-            const sel = document.getElementById('quiz-deck-select');
+        function openSendWordsModal(targetUid, targetCode, targetName) {
+            const quota = getTodaySentQuotaRemaining();
+            document.getElementById('send-words-target-uid').value = targetUid || '';
+            document.getElementById('send-words-target-code').value = targetCode || '';
+            document.getElementById('send-words-target-name').textContent = targetName || targetCode || '好友';
+            document.getElementById('send-words-quota').textContent = quota;
+            document.getElementById('send-words-message').value = '';
+            document.getElementById('send-words-selected-count').textContent = '已選 0 字';
+
+            const sel = document.getElementById('send-words-deck-filter');
             if (sel) {
                 sel.innerHTML = `<option value="ALL">全部單字本</option>` +
-                    state.decks.map(d => `<option value="${d.id}" ${d.id === activeDeckId ? 'selected' : ''}>${escapeHtml(d.name)} (${(d.words || []).length}字)</option>`).join('');
+                    state.decks.map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('');
             }
-            openModal('modal-quiz-setup');
+            renderSendWordsPicker();
+            openModal('modal-send-words');
         }
 
-        function startSmartReview() {
-            const all = getAllWords().filter(w => (w.meaning || '').trim());
-            if (!all.length) return showToast('單字本目前沒有可測驗的單字（需填寫中文意思）');
-            const weak = all.filter(w => getWordLevel(w) === 'weak');
-            const pool = weak.length >= 3 ? weak : all;
+        function renderSendWordsPicker() {
+            const filterId = document.getElementById('send-words-deck-filter')?.value || 'ALL';
+            const listEl = document.getElementById('send-words-picker-list');
+            if (!listEl) return;
+            const pool = (filterId === 'ALL' ? getAllWords() : (state.decks.find(d => d.id === filterId)?.words || []))
+                .filter(w => (w.jp || '').trim() && (w.meaning || '').trim());
+
+            if (!pool.length) {
+                listEl.innerHTML = `<div class="text-center py-6 text-xs text-slate-400">目前沒有可送出的單字（需包含日文與中文意思）</div>`;
+                return;
+            }
+            listEl.innerHTML = pool.map((w, i) => `
+                <label class="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200/70 cursor-pointer hover:bg-violet-50/40">
+                    <input type="checkbox" class="send-word-check accent-violet-600" data-idx="${i}" data-jp="${escapeHtml(w.jp)}" data-kana="${escapeHtml(w.kana || '')}" data-meaning="${escapeHtml(w.meaning)}" onchange="updateSendWordsSelectedCount()">
+                    <div class="min-w-0 flex-1">
+                        <div class="text-xs font-bold text-slate-900 font-jp truncate">${escapeHtml(w.jp)} <span class="font-normal text-slate-400">${escapeHtml(w.kana || '')}</span></div>
+                        <div class="text-[11px] text-slate-600 truncate">${escapeHtml(w.meaning)}</div>
+                    </div>
+                </label>
+            `).join('');
+            updateSendWordsSelectedCount();
+        }
+
+        function updateSendWordsSelectedCount() {
+            const quota = getTodaySentQuotaRemaining();
+            const checks = Array.from(document.querySelectorAll('.send-word-check:checked'));
+            const countEl = document.getElementById('send-words-selected-count');
+            if (countEl) countEl.textContent = `已選 ${checks.length} 字`;
+            if (checks.length > quota) {
+                checks[checks.length - 1].checked = false;
+                showToast(`今日剩餘額度為 ${quota} 個單字`);
+                if (countEl) countEl.textContent = `已選 ${quota} 字`;
+            }
+        }
+
+        async function confirmSendWordsToFriend() {
+            if (!fbDb || !currentUser || currentUser.isAnonymous) {
+                return showToast('請先登入 Google 帳號');
+            }
+            const quota = getTodaySentQuotaRemaining();
+            if (quota <= 0) return showToast('今天已經送滿 5 個單字囉，明天再來挑戰好友！');
+
+            const checked = Array.from(document.querySelectorAll('.send-word-check:checked'));
+            if (!checked.length) return showToast('請至少勾選 1 個單字');
+            if (checked.length > quota) return showToast(`今日最多只能再送 ${quota} 個單字`);
+
+            const words = checked.map(cb => ({
+                jp: cb.dataset.jp || '',
+                kana: cb.dataset.kana || '',
+                meaning: cb.dataset.meaning || ''
+            }));
+            const toUid = document.getElementById('send-words-target-uid').value.trim();
+            const toCode = document.getElementById('send-words-target-code').value.trim();
+            const message = document.getElementById('send-words-message').value.trim();
+
+            try {
+                await addDoc(collection(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'wordGifts'), {
+                    fromUid: currentUser.uid,
+                    fromCode: myFriendCode,
+                    fromName: currentUser.displayName || (currentUser.email ? currentUser.email.split('@')[0] : '好友'),
+                    toUid,
+                    toCode,
+                    message,
+                    words,
+                    completed: false,
+                    createdAt: Date.now()
+                });
+                const today = todayStr();
+                if (!state.sentWordsLog || state.sentWordsLog.date !== today) {
+                    state.sentWordsLog = { date: today, count: 0 };
+                }
+                state.sentWordsLog.count += words.length;
+                persistState();
+                closeModal('modal-send-words');
+                showToast(`🎁 已送出 ${words.length} 個單字挑戰！（今日剩餘 ${getTodaySentQuotaRemaining()} 字）`);
+            } catch (e) {
+                showToast('送出失敗：' + (e.message || e.code));
+            }
+        }
+
+        function startGiftQuiz(giftId) {
+            const gift = receivedGifts.find(g => g.id === giftId);
+            if (!gift || !(gift.words || []).length) return showToast('找不到此單字挑戰');
             quizState = {
-                mode: 'choice',
-                items: pool.sort(() => Math.random() - 0.5).slice(0, 10),
-                index: 0, score: 0, answered: false, deckId: 'ALL'
+                mode: 'gift',
+                giftId: gift.id,
+                giftFrom: gift.fromName || '好友',
+                items: gift.words.map((w, i) => ({ ...w, id: `gift_${i}` })),
+                index: 0,
+                score: 0,
+                answered: false,
+                deckId: null
             };
             renderQuizQuestion();
             showView('quiz');
@@ -4062,6 +4188,24 @@
             const total = quizState.items.length;
             const i = quizState.index;
             if (i >= total) {
+                if (quizState.mode === 'gift' && quizState.giftId) {
+                    const earned = quizState.score;
+                    addMyWeeklyScore(earned);
+                    if (fbDb) {
+                        deleteDoc(doc(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'wordGifts', quizState.giftId)).catch(() => {});
+                    }
+                    document.getElementById('quiz-card').innerHTML = `
+                        <div class="text-center py-8 space-y-4">
+                            <div class="text-4xl">🏆</div>
+                            <h3 class="text-xl font-bold text-slate-900">好友挑戰完成！</h3>
+                            <p class="text-sm text-slate-600">來自 <strong>${escapeHtml(quizState.giftFrom || '好友')}</strong> 的挑戰：答對 <strong>${earned} / ${total}</strong> 題</p>
+                            <div class="inline-block px-4 py-1.5 rounded-full bg-violet-50 text-violet-700 text-xs font-extrabold">本週積分 +${earned} 分（目前共 ${getMyWeeklyScore()} 分）</div>
+                            <div>
+                                <button onclick="openFriendsView()" class="px-6 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-bold">查看排行榜</button>
+                            </div>
+                        </div>`;
+                    return;
+                }
                 document.getElementById('quiz-card').innerHTML = `
                     <div class="text-center py-8 space-y-4">
                         <div class="text-4xl">🎉</div>
@@ -4113,14 +4257,14 @@
                     </div>`;
                 return;
             }
-
-            const all = getAllWords();
+            const all = [...getAllWords(), ...(quizState.mode === 'gift' ? quizState.items : [])];
             const distractors = all.filter(w => w.meaning && w.meaning !== item.meaning).sort(() => Math.random() - 0.5).slice(0, 3).map(w => w.meaning);
             const options = [item.meaning, ...distractors].sort(() => Math.random() - 0.5);
             document.getElementById('quiz-card').innerHTML = `
                 <div class="space-y-5">
                     <div class="text-center py-4 space-y-1">
-                        <div class="text-3xl font-bold text-slate-900 font-jp">${escapeHtml(item.jp)}</div>
+                        ${quizState.mode === 'gift' ? `<span class="px-2.5 py-0.5 rounded-full bg-violet-50 text-violet-700 text-[11px] font-bold">🎁 ${escapeHtml(quizState.giftFrom || '好友')} 的挑戰</span>` : ''}
+                        <div class="text-3xl font-bold text-slate-900 font-jp pt-1">${escapeHtml(item.jp)}</div>
                         ${item.kana ? `<div class="text-sm text-slate-500 font-jp">${escapeHtml(item.kana)}</div>` : ''}
                     </div>
                     <div class="grid grid-cols-1 gap-2.5" id="quiz-options">
@@ -4155,7 +4299,11 @@
             const item = quizState.items[quizState.index];
             const ok = selected === correct;
             if (ok) quizState.score++;
-            rateWordInternal(item.id, item.deckId, ok ? 'mastered' : 'weak');
+            if (quizState.mode === 'gift') {
+                recordDailyActivity('reviewed');
+            } else {
+                rateWordInternal(item.id, item.deckId, ok ? 'mastered' : 'weak');
+            }
             const fb = document.getElementById('quiz-feedback');
             fb.className = `p-4 rounded-2xl flex items-center justify-between gap-2 ${ok ? 'bg-emerald-50 text-emerald-900' : 'bg-rose-50 text-rose-900'}`;
             fb.innerHTML = `
@@ -4380,6 +4528,7 @@
             openGrammarLibraryView, toggleParticleGroup, openNewGrammarFromLibrary,
             openPublicLibraryView, filterPublicLevel, previewPublicDeck, importPublicDeck, shareDeckToPublic, unsharePublicDeck, openSharePublicModal, confirmShareDeckToPublic,
             openFriendsView, copyMyFriendCode, addFriendByCode, acceptFriendRequest, declineFriendRequest, removeFriendCode, openNudgeModal, setNudgePreset, confirmSendNudge, dismissNudge, clearAllNudges, requestNotificationPermission,
+            openSendWordsModal, renderSendWordsPicker, updateSendWordsSelectedCount, confirmSendWordsToFriend, startGiftQuiz,
             openSettingsModal, saveSettings, loginWithGoogle, logoutGoogle,
             dailyCheckIn, openReviewReportModal, exportAllData, importJsonFile,
             openAiImportModal, handleAiImportFileSelect, runAiImportParse, toggleAllAiImportChecks, confirmAiImportWords
