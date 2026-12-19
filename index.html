@@ -2290,23 +2290,33 @@
         async function callGeminiJson(promptText) {
             const apiKey = requireGeminiKey();
             if (!apiKey) return null;
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-            const res = await fetch(url, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    contents: [{ parts: [{ text: promptText }] }],
-                    generationConfig: { responseMimeType: 'application/json' }
-                })
-            });
-            if (!res.ok) {
-                const err = await res.json().catch(() => ({}));
-                throw new Error(err?.error?.message || `HTTP ${res.status}`);
+            const models = ['gemini-2.5-flash-preview-09-2025', 'gemini-2.0-flash', 'gemini-1.5-flash'];
+            let lastErr = null;
+            for (const model of models) {
+                try {
+                    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+                    const res = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            contents: [{ parts: [{ text: promptText }] }],
+                            generationConfig: { responseMimeType: 'application/json' }
+                        })
+                    });
+                    if (!res.ok) {
+                        const err = await res.json().catch(() => ({}));
+                        lastErr = new Error(err?.error?.message || `HTTP ${res.status}`);
+                        continue;
+                    }
+                    const data = await res.json();
+                    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+                    const cleaned = text.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+                    return JSON.parse(cleaned);
+                } catch (e) {
+                    lastErr = e;
+                }
             }
-            const data = await res.json();
-            const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
-            const cleaned = text.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
-            return JSON.parse(cleaned);
+            throw lastErr || new Error('所有 AI 模型皆無法連線');
         }
 
         async function autoFillWordWithAi() {
@@ -2323,406 +2333,38 @@
             btn.disabled = true;
             btn.innerHTML = '<span>⏳ 查詢中...</span>';
             try {
-                const prompt = `你是一位日語辭典專家。使用者輸入了：「${queryWord}」（這可能是日文漢字、平假名/片假名，或繁體中文意思）。請判斷它對應的最常用標準日文單字，並以 JSON 回傳：{ "jp": "標準日文單字寫法", "kana": "平假名讀音（外來語用片假名）", "masu": "若為動詞請提供ます形，否則空字串", "pos": "請從：名詞、一類動詞、二類動詞、三類動詞、い形容詞、な形容詞、副詞、句型、助詞、其他 中擇一", "meaning": "簡明繁體中文意思", "example": "一句自然實用的日文例句。(繁體中文翻譯。)" }`;
-                const res = await callGeminiJson(prompt);
-                if (!res) return;
-                if (res.jp) document.getElementById('input-word-jp').value = res.jp;
-                if (res.kana) document.getElementById('input-word-kana').value = res.kana;
-                if (typeof res.masu === 'string') document.getElementById('input-word-masu').value = res.masu;
-                if (res.pos) {
-                    document.getElementById('input-word-pos').value = res.pos;
-                    toggleGrammarFields();
-                }
-                if (res.meaning) document.getElementById('input-word-meaning').value = res.meaning;
-                if (res.example) document.getElementById('input-word-example').value = res.example;
-                showToast('AI 智慧填寫完成！');
-            } catch (e) {
-                showToast('智慧填寫失敗：' + e.message, 4500);
-            } finally {
-                btn.disabled = false;
-                btn.innerHTML = origHtml;
-            }
-        }
-
-        async function generateAiExample(multi = false) {
-            const jp = multi
-                ? document.getElementById('input-word-formula').value.trim()
-                : document.getElementById('input-word-jp').value.trim();
-            if (!jp) return showToast(multi ? '請先輸入句型公式' : '請先輸入單字');
-            try {
-                if (multi) {
-                    const res = await callGeminiJson(`請為日文句型「${jp}」提供 3 句對照例句，JSON 格式：{ "examples": ["例句1。(翻譯1。)", "例句2。(翻譯2。)", "例句3。(翻譯3。)"] }`);
-                    if (res?.examples) {
-                        document.getElementById('input-word-examples').value = res.examples.join('\n');
-                        showToast('已產生對照例句');
-                    }
-                } else {
-                    const res = await callGeminiJson(`請為日文「${jp}」造一句自然實用的例句，JSON 格式：{ "example": "日文例句。(繁體中文翻譯。)" }`);
-                    if (res?.example) {
-                        document.getElementById('input-word-example').value = res.example;
-                        showToast('已產生例句');
-                    }
-                }
-            } catch (e) {
-                showToast('產生失敗：' + e.message, 4500);
-            }
-        }
-
-        function openTranslateModal() {
-            const sel = document.getElementById('translate-target-deck');
-            sel.innerHTML = state.decks.length
-                ? state.decks.map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('')
-                : `<option value="">請先建立單字本</option>`;
-            document.getElementById('translate-result').classList.add('hidden');
-            openModal('modal-translate');
-        }
-        async function runAiTranslate() {
-            const text = document.getElementById('translate-input').value.trim();
-            if (!text) return showToast('請輸入要翻譯的中文句子');
-            const btn = document.getElementById('btn-run-translate');
-            btn.disabled = true;
-            btn.textContent = '翻譯中...';
-            try {
-                const res = await callGeminiJson(`請將中文「${text}」翻成自然日文並拆解單字，以 JSON 回傳：{ "jp": "日文翻譯", "kana": "假名讀音", "words": [{ "jp": "單字", "kana": "假名", "masu": "ます形或空字串", "pos": "詞性", "meaning": "中文" }] }`);
-                if (!res) return;
-                window._lastTranslate = res;
-                const box = document.getElementById('translate-result');
-                box.classList.remove('hidden');
-                box.innerHTML = `
-                    <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1">
-                        <div class="flex items-center justify-between gap-2">
-                            <div class="text-base font-bold text-slate-900 font-jp">${escapeHtml(res.jp)}</div>
-                            <button onclick="speakJp('${escapeHtml(res.jp).replace(/'/g, "\\'")}')" class="p-1.5 rounded-full bg-white border border-slate-200 text-slate-600">
-                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg>
-                            </button>
-                        </div>
-                        <div class="text-xs text-slate-500 font-jp">${escapeHtml(res.kana || '')}</div>
-                    </div>
-                    <div class="space-y-2">
-                        <div class="text-[11px] font-bold text-slate-500">點擊單字即可加入單字本：</div>
-                        <div class="flex flex-wrap gap-2">
-                            ${(res.words || []).map((w, i) => `
-                                <button onclick="addTranslatedWord(${i})" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-slate-900 hover:bg-slate-50 text-xs font-medium transition">
-                                    <span class="font-bold font-jp">${escapeHtml(w.jp)}</span>
-                                    <span class="text-slate-500 ml-1">${escapeHtml(w.meaning)}</span>
-                                </button>
-                            `).join('')}
-                        </div>
-                    </div>
-                `;
-            } catch (e) {
-                showToast('翻譯失敗：' + e.message, 4500);
-            } finally {
-                btn.disabled = false;
-                btn.textContent = '翻譯並拆解';
-            }
-        }
-        function addTranslatedWord(idx) {
-            const deckId = document.getElementById('translate-target-deck').value;
-            const d = state.decks.find(x => x.id === deckId);
-            const t = window._lastTranslate;
-            const w = t?.words?.[idx];
-            if (!d || !w) return showToast('請先建立或選擇單字本');
-            d.words.unshift({
-                id: uid(), jp: w.jp, kana: w.kana || '', masu: w.masu || '', pos: w.pos || '',
-                meaning: w.meaning || '', example: `${t.jp} (${document.getElementById('translate-input').value.trim()})`,
-                starred: false, level: 'new'
-            });
-            recordDailyActivity('added');
-            persistState();
-            showToast(`已將「${w.jp}」加入 ${d.name}`);
-        }
-
-        function openQuizSetupModal(deckId = '') {
-            const sel = document.getElementById('quiz-deck-select');
-            sel.innerHTML = `<option value="">全部單字本</option>` + state.decks.map(d => `<option value="${d.id}" ${d.id === deckId ? 'selected' : ''}>${escapeHtml(d.name)}</option>`).join('');
-            openModal('modal-quiz-setup');
-        }
-        function startSmartReview() {
-            const pool = getAllWords();
-            if (!pool.length) return showToast('請先新增單字');
-            quizState = { mode: 'choice', items: pool.slice(0, 10), index: 0, score: 0, answered: false };
-            renderQuizQuestion();
-            showView('quiz');
-        }
-        function startParticleQuizDirect() {
-            if (!requireGeminiKey()) return;
-            const pool = getAllWords();
-            if (!pool.length) return showToast('請先在單字本新增一些單字再使用助詞填空！');
-            quizState = { mode: 'particle', items: pool.slice(0, 5), index: 0, score: 0, answered: false };
-            loadParticleQuestion();
-            showView('quiz');
-        }
-        function startCustomQuiz() {
-            const deckId = document.getElementById('quiz-deck-select').value;
-            const mode = document.querySelector('input[name="quiz-mode"]:checked').value;
-            const count = parseInt(document.getElementById('quiz-count-select').value, 10);
-            const pool = deckId ? (state.decks.find(d => d.id === deckId)?.words || []) : getAllWords();
-            if (!pool.length) return showToast('所選單字本沒有單字');
-            closeModal('modal-quiz-setup');
-            const shuffled = [...pool].sort(() => Math.random() - 0.5).slice(0, count);
-            quizState = { mode, items: shuffled, index: 0, score: 0, answered: false };
-            if (mode === 'particle') {
-                if (!requireGeminiKey()) return;
-                loadParticleQuestion();
-            } else {
-                renderQuizQuestion();
-            }
-            showView('quiz');
-        }
-
-        async function loadParticleQuestion() {
-            const total = quizState.items.length;
-            const item = quizState.items[quizState.index];
-            document.getElementById('quiz-progress-text').textContent = `${quizState.index + 1} / ${total}`;
-            document.getElementById('quiz-progress-bar').style.width = `${((quizState.index + 1) / total) * 100}%`;
-            const card = document.getElementById('quiz-card');
-            card.innerHTML = `<div class="text-center py-10 text-sm text-slate-500">✨ AI 正在使用「<span class="font-jp font-bold text-slate-900">${escapeHtml(item.jp)}</span>」出題中...</div>`;
-            try {
-                const q = await callGeminiJson(`請用日文單字「${item.jp}」（${item.meaning}）造一句初級自然短句，並將其中一個核心助詞挖空成（　）。以 JSON 回傳：{ "sentence": "含有（　）的日文句子", "translation": "繁體中文翻譯", "answer": "正確助詞", "options": ["選項1","選項2","選項3","選項4"], "explanation": "一句話簡短解釋為什麼用這個助詞" }`);
-                if (!q) return showView('home');
-                quizState.currentParticle = q;
-                card.innerHTML = `
-                    <div class="text-center space-y-2">
-                        <span class="px-2.5 py-1 rounded-full bg-sky-50 text-sky-700 text-[11px] font-bold">✨ AI 助詞填空</span>
-                        <div class="text-2xl font-bold font-jp text-slate-900 pt-2">${escapeHtml(q.sentence)}</div>
-                        <div class="text-xs text-slate-500">${escapeHtml(q.translation)}</div>
-                    </div>
-                    <div class="grid grid-cols-2 gap-2.5">
-                        ${(q.options || []).map(opt => `
-                            <button onclick="answerParticleQuiz('${escapeHtml(opt)}')" class="p-3.5 rounded-2xl border border-slate-200 hover:bg-slate-50 text-lg font-bold font-jp text-slate-800 transition">${escapeHtml(opt)}</button>
-                        `).join('')}
-                    </div>
-                    <div id="quiz-feedback" class="hidden"></div>
-                `;
-            } catch (e) {
-                card.innerHTML = `<div class="text-center py-8 text-xs text-rose-600">出題失敗：${escapeHtml(e.message)}</div>`;
-            }
-        }
-        function answerParticleQuiz(chosen) {
-            if (quizState.answered) return;
-            quizState.answered = true;
-            const q = quizState.currentParticle;
-            const ok = chosen === q.answer;
-            if (ok) quizState.score++;
-            recordDailyActivity('reviewed');
-            persistState();
-            const fb = document.getElementById('quiz-feedback');
-            fb.classList.remove('hidden');
-            fb.innerHTML = `
-                <div class="p-4 rounded-2xl ${ok ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'} space-y-2 text-xs">
-                    <div class="font-bold text-sm">${ok ? '✅ 答對了！' : `❌ 正確答案是：${escapeHtml(q.answer)}`}</div>
-                    <div>${escapeHtml(q.explanation)}</div>
-                    <button onclick="nextQuizQuestion()" class="w-full mt-2 py-2.5 rounded-xl bg-slate-900 text-white font-bold">下一題 →</button>
-                </div>
-            `;
-        }
-
-        function renderQuizQuestion() {
-            const total = quizState.items.length;
-            const item = quizState.items[quizState.index];
-            document.getElementById('quiz-progress-text').textContent = `${quizState.index + 1} / ${total}`;
-            document.getElementById('quiz-progress-bar').style.width = `${((quizState.index + 1) / total) * 100}%`;
-            const card = document.getElementById('quiz-card');
-            quizState.answered = false;
-
-            if (quizState.mode === 'flashcard') {
-                card.innerHTML = `
-                    <div class="text-center space-y-3 py-6">
-                        <div class="text-3xl font-bold font-jp text-slate-900">${escapeHtml(item.jp)}</div>
-                        ${item.kana ? `<div class="text-sm text-slate-500 font-jp">${escapeHtml(item.kana)}</div>` : ''}
-                        <div id="fc-answer" class="hidden pt-4 border-t border-slate-100 space-y-2">
-                            <div class="text-lg font-bold text-slate-800">${escapeHtml(item.meaning)}</div>
-                            ${item.example ? `<div class="text-xs text-slate-500 font-jp">${escapeHtml(item.example)}</div>` : ''}
-                        </div>
-                    </div>
-                    <button id="fc-reveal-btn" onclick="document.getElementById('fc-answer').classList.remove('hidden'); this.classList.add('hidden'); document.getElementById('fc-rate').classList.remove('hidden');" class="w-full py-3 rounded-2xl bg-slate-900 text-white text-sm font-bold">顯示答案</button>
-                    <div id="fc-rate" class="hidden grid grid-cols-3 gap-2">
-                        <button onclick="rateWord('${item.id}', 'weak')" class="py-2.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold">生疏</button>
-                        <button onclick="rateWord('${item.id}', 'learning')" class="py-2.5 rounded-xl bg-amber-50 text-amber-700 text-xs font-bold">學習中</button>
-                        <button onclick="rateWord('${item.id}', 'mastered')" class="py-2.5 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-bold">已精通</button>
-                    </div>
-                `;
-                return;
-            }
-
-            const others = getAllWords().filter(w => w.jp !== item.jp).sort(() => Math.random() - 0.5).slice(0, 3);
-            const opts = [item, ...others].sort(() => Math.random() - 0.5);
-            card.innerHTML = `
-                <div class="text-center space-y-2 py-2">
-                    <div class="text-3xl font-bold font-jp text-slate-900">${escapeHtml(item.jp)}</div>
-                    ${item.kana ? `<div class="text-sm text-slate-500 font-jp">${escapeHtml(item.kana)}</div>` : ''}
-                </div>
-                <div class="space-y-2">
-                    ${opts.map(o => `
-                        <button onclick="answerChoice('${escapeHtml(o.meaning).replace(/'/g, "\\'")}')" class="w-full text-left p-3.5 rounded-2xl border border-slate-200 hover:bg-slate-50 text-sm font-medium text-slate-800 transition">${escapeHtml(o.meaning)}</button>
-                    `).join('')}
-                </div>
-                <div id="quiz-feedback" class="hidden"></div>
-            `;
-        }
-        function answerChoice(chosen) {
-            if (quizState.answered) return;
-            quizState.answered = true;
-            const item = quizState.items[quizState.index];
-            const ok = chosen === item.meaning;
-            if (ok) quizState.score++;
-            recordDailyActivity('reviewed');
-            persistState();
-            const fb = document.getElementById('quiz-feedback');
-            fb.classList.remove('hidden');
-            fb.innerHTML = `
-                <div class="p-4 rounded-2xl ${ok ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800'} text-xs space-y-2">
-                    <div class="font-bold text-sm">${ok ? '✅ 答對了！' : `❌ 正確答案：${escapeHtml(item.meaning)}`}</div>
-                    <button onclick="nextQuizQuestion()" class="w-full py-2.5 rounded-xl bg-slate-900 text-white font-bold">下一題 →</button>
-                </div>
-            `;
-        }
-        function rateWord(wordId, level) {
-            state.decks.forEach(d => {
-                const w = (d.words || []).find(x => x.id === wordId);
-                if (w) w.level = level;
-            });
-            recordDailyActivity('reviewed');
-            persistState();
-            nextQuizQuestion();
-        }
-        function nextQuizQuestion() {
-            quizState.answered = false;
-            quizState.index++;
-            if (quizState.index >= quizState.items.length) {
-                document.getElementById('quiz-card').innerHTML = `
-                    <div class="text-center py-8 space-y-3">
-                        <div class="text-3xl">🎉</div>
-                        <div class="text-xl font-bold text-slate-900">測驗完成！</div>
-                        <div class="text-sm text-slate-500">共 ${quizState.items.length} 題，答對 ${quizState.score} 題</div>
-                        <button onclick="showView('home')" class="px-6 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold">返回首頁</button>
-                    </div>
-                `;
-                return;
-            }
-            if (quizState.mode === 'particle') loadParticleQuestion();
-            else renderQuizQuestion();
-        }
-
-        function openSettingsModal() {
-            document.getElementById('input-gemini-key').value = getGeminiKey();
-            openModal('modal-settings');
-        }
-        function saveSettings() {
-            const key = document.getElementById('input-gemini-key').value.trim();
-            localStorage.setItem('gemini_api_key', key);
-            closeModal('modal-settings');
-            showToast('設定已儲存');
-        }
-        function exportAllData() {
-            const blob = new Blob([JSON.stringify({ decks: state.decks }, null, 2)], { type: 'application/json' });
-            const a = document.createElement('a');
-            a.href = URL.createObjectURL(blob);
-            a.download = `ika_vocab_backup_${todayStr()}.json`;
-            a.click();
-        }
-        function importJsonFile(e) {
-            const file = e.target.files?.[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = () => {
-                try {
-                    const data = JSON.parse(reader.result);
-                    if (Array.isArray(data.decks)) {
-                        data.decks.forEach(d => {
-                            state.decks.unshift({
-                                id: uid(),
-                                name: d.name || '匯入單字本',
-                                description: d.description || '',
-                                words: (d.words || []).map(w => ({ id: uid(), starred: false, level: 'new', ...w }))
-                            });
-                        });
-                        persistState();
-                        renderHome();
-                        showToast('匯入成功！');
-                    }
-                } catch (err) {
-                    showToast('匯入失敗：檔案格式錯誤');
-                }
-            };
-            reader.readAsText(file);
-            e.target.value = '';
-        }
-
-        // --- AI 匯入 PDF / 照片 ---
-        let aiImportFileData = null; // { mimeType, base64, name }
-        let aiImportParsedWords = [];
-
-        function openAiImportModal() {
-            const sel = document.getElementById('ai-import-target-deck');
-            const options = state.decks.map(d => `<option value="${d.id}">加入：${escapeHtml(d.name)}</option>`).join('');
-            sel.innerHTML = `<option value="__NEW__">＋ 自動建立新單字本</option>` + options;
-            aiImportFileData = null;
-            aiImportParsedWords = [];
-            document.getElementById('ai-import-file').value = '';
-            document.getElementById('ai-import-filename').textContent = '建議單次 1～5 頁，辨識速度最快最準確';
-            document.getElementById('ai-import-status').classList.add('hidden');
-            document.getElementById('ai-import-preview').classList.add('hidden');
-            document.getElementById('btn-ai-import-confirm').classList.add('hidden');
-            openModal('modal-ai-import');
-        }
-
-        function handleAiImportFileSelect(e) {
-            const file = e.target.files?.[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = () => {
-                const dataUrl = reader.result || '';
-                const base64 = String(dataUrl).split(',')[1] || '';
-                aiImportFileData = {
-                    mimeType: file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg'),
-                    base64,
-                    name: file.name
-                };
-                document.getElementById('ai-import-filename').textContent = `已選擇：${file.name}`;
-            };
-            reader.readAsDataURL(file);
-        }
-
-        async function runAiImportParse() {
-            if (!aiImportFileData) return showToast('請先選擇 PDF 或照片檔案');
-            const apiKey = requireGeminiKey();
-            if (!apiKey) return;
-
-            const btn = document.getElementById('btn-ai-import-parse');
-            const status = document.getElementById('ai-import-status');
-            const preview = document.getElementById('ai-import-preview');
-            const confirmBtn = document.getElementById('btn-ai-import-confirm');
-
-            btn.disabled = true;
-            btn.textContent = '辨識中...';
-            preview.classList.add('hidden');
-            confirmBtn.classList.add('hidden');
-            status.classList.remove('hidden');
-            status.textContent = '✨ AI 正在辨識檔案中的日文單字，請稍候...';
-
-            try {
-                const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+                const models = ['gemini-2.5-flash-preview-09-2025', 'gemini-2.0-flash', 'gemini-1.5-flash'];
                 const promptText = `你是一位日語教材整理專家。請從這份檔案（PDF 或照片）中提取所有出現的日文單字、會話或文法，並以 JSON 回傳：{ "deckName": "建議的單字本名稱（若無標題可簡短命名）", "words": [{ "jp": "標準日文寫法", "kana": "平假名或片假名讀音", "masu": "若為動詞請提供ます形，否則空字串", "pos": "請從：名詞、一類動詞、二類動詞、三類動詞、い形容詞、な形容詞、副詞、句型、助詞、其他 中擇一", "meaning": "簡明繁體中文意思", "example": "若圖檔中有例句請附上，否則可留空或提供一句簡短例句" }] }`;
-                const res = await fetch(url, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        contents: [{
-                            parts: [
-                                { text: promptText },
-                                { inlineData: { mimeType: aiImportFileData.mimeType, data: aiImportFileData.base64 } }
-                            ]
-                        }],
-                        generationConfig: { responseMimeType: 'application/json' }
-                    })
-                });
-                if (!res.ok) {
-                    const err = await res.json().catch(() => ({}));
-                    throw new Error(err?.error?.message || `HTTP ${res.status}`);
+                let data = null;
+                let lastErr = null;
+                for (const model of models) {
+                    try {
+                        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+                        const res = await fetch(url, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                contents: [{
+                                    parts: [
+                                        { text: promptText },
+                                        { inlineData: { mimeType: aiImportFileData.mimeType, data: aiImportFileData.base64 } }
+                                    ]
+                                }],
+                                generationConfig: { responseMimeType: 'application/json' }
+                            })
+                        });
+                        if (!res.ok) {
+                            const err = await res.json().catch(() => ({}));
+                            lastErr = new Error(err?.error?.message || `HTTP ${res.status}`);
+                            continue;
+                        }
+                        data = await res.json();
+                        break;
+                    } catch (e) {
+                        lastErr = e;
+                    }
                 }
-                const data = await res.json();
+                if (!data) throw lastErr || new Error('所有 AI 模型皆無法連線');
                 const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
                 const cleaned = text.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
                 const parsed = JSON.parse(cleaned);
@@ -2808,6 +2450,427 @@
             closeModal('modal-ai-import');
             renderHome();
             showToast(`已成功匯入 ${checkedIndices.length} 個單字到「${deck.name}」！`);
+        }
+
+        async function generateAiExample(isGrammarMultiple = false) {
+            const pos = document.getElementById('input-word-pos').value;
+            const query = isGrammarMultiple
+                ? document.getElementById('input-word-formula').value.trim()
+                : document.getElementById('input-word-jp').value.trim();
+            if (!query) {
+                return showToast(isGrammarMultiple ? '請先填寫句型公式 / 接續說明' : '請先填寫日文單字或助詞');
+            }
+            const btn = isGrammarMultiple ? null : document.getElementById('btn-ai-example');
+            if (btn) { btn.disabled = true; btn.textContent = '⏳ 生成中...'; }
+            try {
+                if (isGrammarMultiple) {
+                    const res = await callGeminiJson(
+                        `你是一位日語老師。請針對日文句型「${query}」提供 2 到 3 句自然實用的對照例句（每句格式：日文例句。(繁體中文翻譯。)），並以 JSON 回傳：{ "examples": ["例句1", "例句2"] }`
+                    );
+                    if (res?.examples && Array.isArray(res.examples)) {
+                        document.getElementById('input-word-examples').value = res.examples.join('\n');
+                        showToast('✨ 已生成對照例句');
+                    }
+                } else {
+                    const meaning = document.getElementById('input-word-meaning').value.trim();
+                    const res = await callGeminiJson(
+                        `你是一位日語老師。請針對日文${pos || '單字'}「${query}」（意思：${meaning || '常見用法'}）造一句自然簡短的日文例句，並以 JSON 回傳：{ "example": "日文例句。(繁體中文翻譯。)" }`
+                    );
+                    if (res?.example) {
+                        document.getElementById('input-word-example').value = res.example;
+                        showToast('✨ 已生成例句');
+                    }
+                }
+            } catch (e) {
+                showToast('生成失敗：' + (e.message || e));
+            } finally {
+                if (btn) { btn.disabled = false; btn.textContent = '✨ AI 造例句'; }
+            }
+        }
+
+        function openTranslateModal() {
+            const sel = document.getElementById('translate-target-deck');
+            if (sel) {
+                sel.innerHTML = state.decks.length
+                    ? state.decks.map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('')
+                    : `<option value="">請先建立單字本</option>`;
+            }
+            document.getElementById('translate-result')?.classList.add('hidden');
+            openModal('modal-translate');
+        }
+
+        async function runAiTranslate() {
+            const input = document.getElementById('translate-input').value.trim();
+            if (!input) return showToast('請輸入要翻譯的中文句子');
+            const btn = document.getElementById('btn-run-translate');
+            btn.disabled = true; btn.textContent = '翻譯中...';
+            try {
+                const res = await callGeminiJson(
+                    `請將這句中文翻譯成自然日文並拆解重點單字（忽略基本助詞），以 JSON 回傳：{ "jp": "日文翻譯", "kana": "假名讀音", "words": [{ "jp": "單字", "kana": "假名", "masu": "動詞ます形或空字串", "pos": "詞性", "meaning": "中文意思" }] }。中文：「${input}」`
+                );
+                if (!res) return;
+                const resultEl = document.getElementById('translate-result');
+                resultEl.innerHTML = `
+                    <div class="p-4 rounded-2xl bg-slate-50 space-y-1">
+                        <div class="text-base font-bold text-slate-900 font-jp">${escapeHtml(res.jp || '')}</div>
+                        <div class="text-xs text-slate-500 font-jp">${escapeHtml(res.kana || '')}</div>
+                    </div>
+                    <div class="space-y-2">
+                        ${(res.words || []).map((w, idx) => `
+                            <div class="flex items-center justify-between gap-2 p-3 rounded-xl border border-slate-200">
+                                <div class="min-w-0">
+                                    <div class="text-sm font-bold text-slate-900 font-jp">${escapeHtml(w.jp)} <span class="text-xs font-normal text-slate-500">${escapeHtml(w.kana || '')}</span></div>
+                                    <div class="text-xs text-slate-600">${escapeHtml(w.meaning || '')}</div>
+                                </div>
+                                <button onclick='addTranslatedWord(${JSON.stringify(w).replace(/'/g, "&#39;")})' class="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white text-[11px] font-bold shrink-0">＋ 加入</button>
+                            </div>
+                        `).join('')}
+                    </div>
+                `;
+                resultEl.classList.remove('hidden');
+            } catch (e) {
+                showToast('翻譯失敗：' + (e.message || e));
+            } finally {
+                btn.disabled = false; btn.textContent = '翻譯並拆解';
+            }
+        }
+
+        function addTranslatedWord(w) {
+            const deckId = document.getElementById('translate-target-deck').value;
+            const d = state.decks.find(x => x.id === deckId) || state.decks[0];
+            if (!d) return showToast('請先建立單字本');
+            d.words.unshift({
+                id: uid(), jp: w.jp || '', kana: w.kana || '', masu: w.masu || '',
+                pos: w.pos || '', meaning: w.meaning || '', example: '', starred: false, level: 'new'
+            });
+            recordDailyActivity('added');
+            persistState();
+            showToast(`已加入「${w.jp}」到 ${d.name}`);
+        }
+
+        function openQuizSetupModal(presetDeckId = null) {
+            const sel = document.getElementById('quiz-deck-select');
+            if (sel) {
+                sel.innerHTML = `<option value="ALL">全部單字本</option>` +
+                    state.decks.map(d => `<option value="${d.id}" ${d.id === presetDeckId ? 'selected' : ''}>${escapeHtml(d.name)} (${(d.words || []).length}字)</option>`).join('');
+            }
+            openModal('modal-quiz-setup');
+        }
+
+        function startSmartReview() {
+            const all = getAllWords();
+            if (!all.length) return showToast('單字本目前沒有單字');
+            const weak = all.filter(w => getWordLevel(w) === 'weak');
+            const pool = weak.length >= 3 ? weak : all;
+            quizState = {
+                mode: 'choice',
+                items: pool.sort(() => Math.random() - 0.5).slice(0, 10),
+                index: 0, score: 0, answered: false, deckId: 'ALL'
+            };
+            renderQuizQuestion();
+            showView('quiz');
+        }
+
+        function startParticleQuizDirect() {
+            openQuizSetupModal();
+            const radio = document.querySelector('input[name="quiz-mode"][value="particle"]');
+            if (radio) radio.checked = true;
+            startCustomQuiz();
+        }
+
+        async function startCustomQuiz() {
+            const deckId = document.getElementById('quiz-deck-select').value;
+            const mode = document.querySelector('input[name="quiz-mode"]:checked')?.value || 'choice';
+            const count = parseInt(document.getElementById('quiz-count-select').value, 10) || 10;
+            const pool = deckId === 'ALL'
+                ? getAllWords()
+                : (state.decks.find(d => d.id === deckId)?.words || []).map(w => ({ ...w, deckId }));
+
+            closeModal('modal-quiz-setup');
+
+            if (mode === 'particle') {
+                const sample = pool.sort(() => Math.random() - 0.5).slice(0, 12).map(w => w.jp).join('、');
+                showView('quiz');
+                document.getElementById('quiz-card').innerHTML = `<div class="text-center py-10 text-sm text-slate-500">✨ AI 正在動態生成助詞填空題...</div>`;
+                try {
+                    const res = await callGeminiJson(
+                        `你是一位日語老師。請參考這些單字（${sample || '図書館、本、読みます、学校、行きます'}）生成 ${Math.min(count, 5)} 題初級助詞填空選擇題，每題挖空一個助詞用「（　）」表示，以 JSON 回傳：{ "questions": [{ "sentence": "図書館（　）本を読みます。", "options": ["は", "で", "に", "を"], "answer": "で", "explanation": "一句話簡短解釋為什麼用で而不是其他助詞" }] }`
+                    );
+                    if (!res?.questions?.length) throw new Error('無法產生題目');
+                    quizState = { mode: 'particle', items: res.questions, index: 0, score: 0, answered: false, deckId };
+                    renderQuizQuestion();
+                } catch (e) {
+                    document.getElementById('quiz-card').innerHTML = `<div class="text-center py-8 text-sm text-rose-600">出題失敗：${escapeHtml(e.message || e)}</div>`;
+                }
+                return;
+            }
+
+            if (!pool.length) return showToast('所選範圍沒有單字');
+            quizState = {
+                mode, items: pool.sort(() => Math.random() - 0.5).slice(0, count),
+                index: 0, score: 0, answered: false, deckId
+            };
+            renderQuizQuestion();
+            showView('quiz');
+        }
+
+        function renderQuizQuestion() {
+            const total = quizState.items.length;
+            const i = quizState.index;
+            if (i >= total) {
+                document.getElementById('quiz-card').innerHTML = `
+                    <div class="text-center py-8 space-y-4">
+                        <div class="text-4xl">🎉</div>
+                        <h3 class="text-xl font-bold text-slate-900">測驗完成！</h3>
+                        <p class="text-sm text-slate-600">共作答 ${total} 題${quizState.mode !== 'flashcard' ? `，答對 ${quizState.score} 題` : ''}</p>
+                        <button onclick="showView('home')" class="px-6 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-bold">返回首頁</button>
+                    </div>`;
+                return;
+            }
+            document.getElementById('quiz-progress-text').textContent = `${i + 1} / ${total}`;
+            document.getElementById('quiz-progress-bar').style.width = `${Math.round(((i + 1) / total) * 100)}%`;
+            const item = quizState.items[i];
+            quizState.answered = false;
+
+            if (quizState.mode === 'particle') {
+                document.getElementById('quiz-card').innerHTML = `
+                    <div class="space-y-5">
+                        <div class="text-center py-4 space-y-2">
+                            <span class="px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-700 text-[11px] font-bold">✨ AI 助詞填空</span>
+                            <div class="text-2xl font-bold text-slate-900 font-jp pt-2">${escapeHtml(item.sentence)}</div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3" id="quiz-options">
+                            ${(item.options || []).map(opt => `
+                                <button onclick="answerParticleQuiz('${escapeHtml(opt).replace(/'/g, "\\'")}')" class="py-3.5 rounded-2xl border border-slate-200 hover:bg-slate-50 font-bold text-lg font-jp text-slate-900 transition">${escapeHtml(opt)}</button>
+                            `).join('')}
+                        </div>
+                        <div id="quiz-feedback" class="hidden"></div>
+                    </div>`;
+                return;
+            }
+
+            if (quizState.mode === 'flashcard') {
+                document.getElementById('quiz-card').innerHTML = `
+                    <div class="text-center py-6 space-y-4">
+                        <div class="text-3xl font-bold text-slate-900 font-jp">${escapeHtml(item.jp)}</div>
+                        <div id="fc-answer" class="hidden space-y-2 pt-4 border-t border-slate-100">
+                            <div class="text-sm text-slate-500 font-jp">${escapeHtml(item.kana || '')}</div>
+                            <div class="text-lg font-bold text-slate-900">${escapeHtml(item.meaning || '')}</div>
+                            ${item.example ? `<div class="text-xs text-slate-500 font-jp">${escapeHtml(item.example)}</div>` : ''}
+                        </div>
+                        <div id="fc-show-btn-wrap">
+                            <button onclick="document.getElementById('fc-answer').classList.remove('hidden'); document.getElementById('fc-show-btn-wrap').classList.add('hidden'); document.getElementById('fc-rate-wrap').classList.remove('hidden');" class="px-6 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-bold">顯示答案</button>
+                        </div>
+                        <div id="fc-rate-wrap" class="hidden grid grid-cols-3 gap-2 pt-2">
+                            <button onclick="rateWord('${item.id}', '${item.deckId}', 'weak')" class="py-2.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold">生疏</button>
+                            <button onclick="rateWord('${item.id}', '${item.deckId}', 'learning')" class="py-2.5 rounded-xl bg-amber-50 text-amber-700 text-xs font-bold">學習中</button>
+                            <button onclick="rateWord('${item.id}', '${item.deckId}', 'mastered')" class="py-2.5 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-bold">已精通</button>
+                        </div>
+                    </div>`;
+                return;
+            }
+
+            const all = getAllWords();
+            const distractors = all.filter(w => w.meaning && w.meaning !== item.meaning).sort(() => Math.random() - 0.5).slice(0, 3).map(w => w.meaning);
+            const options = [item.meaning, ...distractors].sort(() => Math.random() - 0.5);
+            document.getElementById('quiz-card').innerHTML = `
+                <div class="space-y-5">
+                    <div class="text-center py-4 space-y-1">
+                        <div class="text-3xl font-bold text-slate-900 font-jp">${escapeHtml(item.jp)}</div>
+                        ${item.kana ? `<div class="text-sm text-slate-500 font-jp">${escapeHtml(item.kana)}</div>` : ''}
+                    </div>
+                    <div class="grid grid-cols-1 gap-2.5" id="quiz-options">
+                        ${options.map(opt => `
+                            <button onclick="answerChoice('${escapeHtml(opt).replace(/'/g, "\\'")}', '${escapeHtml(item.meaning).replace(/'/g, "\\'")}')" class="py-3 px-4 rounded-2xl border border-slate-200 hover:bg-slate-50 text-sm font-bold text-slate-800 text-left transition">${escapeHtml(opt)}</button>
+                        `).join('')}
+                    </div>
+                    <div id="quiz-feedback" class="hidden"></div>
+                </div>`;
+        }
+
+        function answerParticleQuiz(selected) {
+            if (quizState.answered) return;
+            quizState.answered = true;
+            const item = quizState.items[quizState.index];
+            const ok = selected === item.answer;
+            if (ok) quizState.score++;
+            recordDailyActivity('reviewed');
+            const fb = document.getElementById('quiz-feedback');
+            fb.className = `p-4 rounded-2xl space-y-2 ${ok ? 'bg-emerald-50 text-emerald-900' : 'bg-rose-50 text-rose-900'}`;
+            fb.innerHTML = `
+                <div class="text-sm font-bold">${ok ? '✅ 答對了！' : `❌ 正確答案是：${escapeHtml(item.answer)}`}</div>
+                <div class="text-xs leading-relaxed">${escapeHtml(item.explanation || '')}</div>
+                <button onclick="nextQuizQuestion()" class="mt-2 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">下一題 →</button>
+            `;
+            fb.classList.remove('hidden');
+        }
+
+        function answerChoice(selected, correct) {
+            if (quizState.answered) return;
+            quizState.answered = true;
+            const item = quizState.items[quizState.index];
+            const ok = selected === correct;
+            if (ok) quizState.score++;
+            rateWordInternal(item.id, item.deckId, ok ? 'mastered' : 'weak');
+            const fb = document.getElementById('quiz-feedback');
+            fb.className = `p-4 rounded-2xl flex items-center justify-between gap-2 ${ok ? 'bg-emerald-50 text-emerald-900' : 'bg-rose-50 text-rose-900'}`;
+            fb.innerHTML = `
+                <div class="text-sm font-bold">${ok ? '✅ 答對了！' : `❌ 正確答案：${escapeHtml(correct)}`}</div>
+                <button onclick="nextQuizQuestion()" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold shrink-0">下一題 →</button>
+            `;
+            fb.classList.remove('hidden');
+        }
+
+        function rateWordInternal(wordId, deckId, level) {
+            const d = state.decks.find(x => x.id === deckId);
+            const w = d?.words.find(x => x.id === wordId);
+            if (w) w.level = level;
+            recordDailyActivity('reviewed');
+            persistState();
+        }
+        function rateWord(wordId, deckId, level) {
+            rateWordInternal(wordId, deckId, level);
+            nextQuizQuestion();
+        }
+        function nextQuizQuestion() {
+            quizState.index++;
+            renderQuizQuestion();
+        }
+
+        function openSettingsModal() {
+            const input = document.getElementById('input-gemini-key');
+            if (input) input.value = getGeminiKey();
+            openModal('modal-settings');
+        }
+        function saveSettings() {
+            const key = document.getElementById('input-gemini-key').value.trim();
+            if (key) localStorage.setItem('gemini_api_key', key);
+            else localStorage.removeItem('gemini_api_key');
+            closeModal('modal-settings');
+            showToast('設定已儲存');
+        }
+
+        function exportAllData() {
+            const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `ika_vocab_backup_${todayStr()}.json`;
+            a.click();
+            URL.revokeObjectURL(a.href);
+        }
+        function importJsonFile(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+                try {
+                    const data = JSON.parse(reader.result);
+                    if (Array.isArray(data.decks)) {
+                        data.decks.forEach(d => {
+                            state.decks.unshift({
+                                id: uid(),
+                                name: d.name || '匯入單字本',
+                                description: d.description || '',
+                                words: (d.words || []).map(w => ({ id: uid(), starred: false, level: 'new', ...w }))
+                            });
+                        });
+                        persistState();
+                        renderHome();
+                        showToast(`已匯入 ${data.decks.length} 本單字本`);
+                    }
+                } catch (e) {
+                    showToast('匯入失敗：JSON 格式錯誤');
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+
+        let aiImportFileData = null;
+        let aiImportParsedWords = [];
+
+        function openAiImportModal() {
+            const sel = document.getElementById('ai-import-target-deck');
+            if (sel) {
+                sel.innerHTML = `<option value="__NEW__">＋ 建立新單字本</option>` +
+                    state.decks.map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('');
+            }
+            document.getElementById('ai-import-preview')?.classList.add('hidden');
+            document.getElementById('ai-import-status')?.classList.add('hidden');
+            document.getElementById('btn-ai-import-confirm')?.classList.add('hidden');
+            openModal('modal-ai-import');
+        }
+        function handleAiImportFileSelect(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            document.getElementById('ai-import-filename').textContent = `已選擇：${file.name}`;
+            const reader = new FileReader();
+            reader.onload = () => {
+                const base64 = String(reader.result).split(',')[1] || '';
+                aiImportFileData = { name: file.name, mimeType: file.type || 'application/pdf', base64 };
+            };
+            reader.readAsDataURL(file);
+        }
+        async function runAiImportParse() {
+            const apiKey = requireGeminiKey();
+            if (!apiKey) return;
+            if (!aiImportFileData) return showToast('請先選擇 PDF 或照片檔案');
+            const btn = document.getElementById('btn-ai-import-parse');
+            const status = document.getElementById('ai-import-status');
+            const preview = document.getElementById('ai-import-preview');
+            const confirmBtn = document.getElementById('btn-ai-import-confirm');
+            btn.disabled = true; btn.textContent = '⏳ 辨識中...';
+            status.classList.remove('hidden');
+            status.textContent = '正在透過 Gemini AI 辨識單字表，請稍候...';
+            preview.classList.add('hidden');
+            confirmBtn.classList.add('hidden');
+            try {
+                const models = ['gemini-2.5-flash-preview-09-2025', 'gemini-2.0-flash', 'gemini-1.5-flash'];
+                const promptText = `你是一位日語教材整理專家。請從這份檔案（PDF 或照片）中提取所有出現的日文單字、會話或文法，並以 JSON 回傳：{ "deckName": "建議的單字本名稱", "words": [{ "jp": "標準日文寫法", "kana": "平假名或片假名讀音", "masu": "若為動詞請提供ます形，否則空字串", "pos": "名詞、一類動詞、二類動詞、三類動詞、い形容詞、な形容詞、副詞、句型、助詞、其他", "meaning": "簡明繁體中文意思", "example": "例句或空字串" }] }`;
+                let data = null, lastErr = null;
+                for (const model of models) {
+                    try {
+                        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+                        const res = await fetch(url, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                contents: [{ parts: [{ text: promptText }, { inlineData: { mimeType: aiImportFileData.mimeType, data: aiImportFileData.base64 } }] }],
+                                generationConfig: { responseMimeType: 'application/json' }
+                            })
+                        });
+                        if (!res.ok) {
+                            const err = await res.json().catch(() => ({}));
+                            lastErr = new Error(err?.error?.message || `HTTP ${res.status}`);
+                            continue;
+                        }
+                        data = await res.json();
+                        break;
+                    } catch (e) { lastErr = e; }
+                }
+                if (!data) throw lastErr || new Error('所有 AI 模型皆無法連線');
+                const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+                const parsed = JSON.parse(text.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim());
+                aiImportParsedWords = Array.isArray(parsed.words) ? parsed.words : [];
+                window._aiImportSuggestedName = parsed.deckName || aiImportFileData.name.replace(/\.[^.]+$/, '');
+                if (!aiImportParsedWords.length) {
+                    status.textContent = '沒有辨識到單字，請確認檔案內容清晰後再試一次。';
+                    return;
+                }
+                status.classList.add('hidden');
+                preview.classList.remove('hidden');
+                confirmBtn.classList.remove('hidden');
+                document.getElementById('ai-import-count').textContent = `辨識到 ${aiImportParsedWords.length} 個單字`;
+                document.getElementById('ai-import-list').innerHTML = aiImportParsedWords.map((w, i) => `
+                    <label class="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200/70 cursor-pointer">
+                        <input type="checkbox" class="ai-import-check mt-1 accent-slate-900" data-idx="${i}" checked>
+                        <div class="min-w-0 flex-1"><div class="text-sm font-bold text-slate-900 font-jp">${escapeHtml(w.jp || '')}</div><div class="text-xs text-slate-700">${escapeHtml(w.meaning || '')}</div></div>
+                    </label>`).join('');
+            } catch (e) {
+                status.textContent = `辨識失敗：${e.message}`;
+            } finally {
+                btn.disabled = false; btn.textContent = '✨ 開始辨識';
+            }
         }
 
         Object.assign(window, {
