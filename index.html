@@ -348,10 +348,28 @@
                         <div class="text-xs font-bold text-slate-500">新增好友</div>
                         <div class="flex items-center gap-2">
                             <input type="text" id="input-add-friend-code" maxlength="8" placeholder="輸入 6 碼好友代碼" class="flex-1 px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-slate-900">
-                            <button onclick="addFriendByCode()" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold whitespace-nowrap transition">＋ 加入</button>
+                            <button onclick="addFriendByCode()" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold whitespace-nowrap transition">＋ 邀請</button>
                         </div>
-                        <p class="text-[11px] text-slate-400">加入後會自動建立雙向好友，並即時同步對方的打卡與連續天數。</p>
+                        <p class="text-[11px] text-slate-400">送出邀請後，需對方點擊「同意」才會正式成為好友並顯示打卡狀態。</p>
                     </div>
+                </div>
+
+                <!-- 收到的好友邀請 -->
+                <div id="friends-requests-box" class="hidden bg-sky-50 rounded-3xl p-5 border border-sky-200/80 space-y-3">
+                    <div class="text-xs font-bold text-sky-900 flex items-center gap-1.5">
+                        <span>📩</span>
+                        <span>收到的好友邀請</span>
+                    </div>
+                    <div id="friends-requests-list" class="space-y-2"></div>
+                </div>
+
+                <!-- 我發出的邀請（待對方同意） -->
+                <div id="friends-outgoing-box" class="hidden bg-slate-50 rounded-3xl p-4 border border-slate-200/80 space-y-2">
+                    <div class="text-xs font-bold text-slate-600 flex items-center gap-1.5">
+                        <span>📤</span>
+                        <span>等待對方同意</span>
+                    </div>
+                    <div id="friends-outgoing-list" class="space-y-2"></div>
                 </div>
 
                 <!-- 收到的戳一下提醒 -->
@@ -792,8 +810,10 @@
         let unsubscribeFriends = null;
         let unsubscribeFriendLinks = null;
         let cloudFriendLinks = [];
+        let pendingIncomingRequests = [];
+        let pendingOutgoingRequests = [];
         let hasLoadedNudgesOnce = false;
-
+        let hasLoadedRequestsOnce = false;
         const BUILTIN_PUBLIC_DECKS = [
             {
                 id: 'pub_marugoto_a_o',
@@ -2441,7 +2461,10 @@
                     friendsProfiles = [];
                     receivedNudges = [];
                     cloudFriendLinks = [];
+                    pendingIncomingRequests = [];
+                    pendingOutgoingRequests = [];
                     hasLoadedNudgesOnce = false;
+                    hasLoadedRequestsOnce = false;
                     currentDeckId = null;
                     updateNudgeBadge();
 
@@ -3306,9 +3329,28 @@
         function attachFriendLinksListener() {
             if (!fbDb || unsubscribeFriendLinks) return;
             unsubscribeFriendLinks = onSnapshot(collection(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'friendLinks'), (snap) => {
-                cloudFriendLinks = snap.docs
+                const allMine = snap.docs
                     .map(d => ({ id: d.id, ...d.data() }))
                     .filter(link => Array.isArray(link.codes) && myFriendCode && link.codes.includes(myFriendCode));
+
+                // 相容舊資料：沒有 status 欄位者視為已接受 (accepted)
+                cloudFriendLinks = allMine.filter(link => !link.status || link.status === 'accepted');
+                const incoming = allMine.filter(link => link.status === 'pending' && link.requesterCode !== myFriendCode);
+                const outgoing = allMine.filter(link => link.status === 'pending' && link.requesterCode === myFriendCode);
+
+                // 若收到新的好友邀請，跳出系統通知與 Toast
+                if (hasLoadedRequestsOnce && incoming.length > pendingIncomingRequests.length) {
+                    const newest = incoming[incoming.length - 1];
+                    const name = newest.requesterName || newest.requesterCode || '有人';
+                    const title = '📩 新的好友邀請';
+                    const body = `${name} 想和你成為背單字好友！`;
+                    showToast(`${title}：${body}`, 4500);
+                    showSystemNotification(title, body);
+                }
+                hasLoadedRequestsOnce = true;
+                pendingIncomingRequests = incoming;
+                pendingOutgoingRequests = outgoing;
+
                 // 同步清理本機已不存在於雲端連結的舊代碼，確保任一方刪除後雙方皆同步消失
                 const activeCodes = new Set();
                 cloudFriendLinks.forEach(link => {
@@ -3322,6 +3364,9 @@
                     state.friendCodes = nextCodes;
                     persistState();
                 }
+
+                updateNudgeBadge();
+                renderFriendRequestsList();
                 loadFriendsProfiles();
             }, () => {});
         }
@@ -3461,8 +3506,9 @@
         function updateNudgeBadge() {
             const badge = document.getElementById('friends-nudge-badge');
             if (!badge) return;
-            if (receivedNudges.length > 0) {
-                badge.textContent = receivedNudges.length > 9 ? '9+' : receivedNudges.length;
+            const total = receivedNudges.length + pendingIncomingRequests.length;
+            if (total > 0) {
+                badge.textContent = total > 9 ? '9+' : total;
                 badge.classList.remove('hidden');
             } else {
                 badge.classList.add('hidden');
@@ -3477,6 +3523,7 @@
             if (loggedIn) {
                 if (!myFriendCode) myFriendCode = generateFriendCode(currentUser.uid);
                 document.getElementById('my-friend-code').textContent = myFriendCode;
+                renderFriendRequestsList();
                 renderNudgesList();
                 loadFriendsProfiles();
             }
@@ -3510,122 +3557,191 @@
             const raw = document.getElementById('input-add-friend-code').value.trim().toUpperCase();
             if (!raw || raw.length < 4) return showToast('請輸入正確的好友代碼');
             if (raw === myFriendCode) return showToast('不能加入自己的好友代碼喔！');
-            const codes = getSavedFriendCodes();
-            if (!codes.includes(raw)) {
-                codes.unshift(raw);
-                state.friendCodes = codes;
-                persistState();
-            }
-            // 建立雙向雲端好友連結，讓對方打開 App 也會自動看到你
+
             const pairId = [myFriendCode, raw].sort().join('_');
+            const alreadyFriend = cloudFriendLinks.some(l => l.id === pairId);
+            if (alreadyFriend) return showToast('這位朋友已經在你的名單中了');
+            const alreadyOutgoing = pendingOutgoingRequests.some(l => l.id === pairId);
+            if (alreadyOutgoing) return showToast('已經送出邀請，請等待對方同意');
+            const alreadyIncoming = pendingIncomingRequests.some(l => l.id === pairId);
+            if (alreadyIncoming) {
+                return acceptFriendRequest(pairId);
+            }
+
             try {
                 await setDoc(doc(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'friendLinks', pairId), {
                     codes: [myFriendCode, raw].sort(),
+                    status: 'pending',
+                    requesterCode: myFriendCode,
+                    requesterName: currentUser.displayName || (currentUser.email ? currentUser.email.split('@')[0] : '學習者'),
                     createdAt: Date.now()
                 }, { merge: true });
-            } catch (e) {}
+                document.getElementById('input-add-friend-code').value = '';
+                showToast(`已送出好友邀請給 ${raw}，等待對方同意！`);
+            } catch (e) {
+                showToast('發送邀請失敗：' + (e.message || e.code));
+            }
+        }
 
-            document.getElementById('input-add-friend-code').value = '';
-            loadFriendsProfiles();
-            showToast(`已加入好友：${raw}（雙方皆已同步顯示）`);
+        async function acceptFriendRequest(pairId) {
+            if (!fbDb) return;
+            try {
+                await setDoc(doc(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'friendLinks', pairId), {
+                    status: 'accepted',
+                    acceptedAt: Date.now()
+                }, { merge: true });
+                showToast('🎉 已同意好友邀請，現在可以互相查看打卡進度囉！');
+            } catch (e) {
+                showToast('操作失敗：' + (e.message || e.code));
+            }
+        }
+
+        async function declineFriendRequest(pairId, isCancel = false) {
+            if (!fbDb) return;
+            try {
+                await deleteDoc(doc(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'friendLinks', pairId));
+                showToast(isCancel ? '已收回好友邀請' : '已拒絕好友邀請');
+            } catch (e) {
+                showToast('操作失敗：' + (e.message || e.code));
+            }
+        }
+
+        function renderFriendRequestsList() {
+            const inBox = document.getElementById('friends-requests-box');
+            const inList = document.getElementById('friends-requests-list');
+            if (inBox && inList) {
+                if (!pendingIncomingRequests.length) {
+                    inBox.classList.add('hidden');
+                } else {
+                    inBox.classList.remove('hidden');
+                    inList.innerHTML = pendingIncomingRequests.map(req => {
+                        const fromName = req.requesterName || req.requesterCode || '學習者';
+                        return `
+                            <div class="p-3 rounded-2xl bg-white border border-sky-200/70 flex items-center justify-between gap-2">
+                                <div class="min-w-0">
+                                    <div class="text-xs font-bold text-slate-900 truncate">${escapeHtml(fromName)}</div>
+                                    <div class="text-[11px] text-slate-500 font-mono">代碼：${escapeHtml(req.requesterCode || '')}</div>
+                                </div>
+                                <div class="flex items-center gap-1.5 shrink-0">
+                                    <button onclick="declineFriendRequest('${escapeHtml(req.id)}', false)" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-bold transition">拒絕</button>
+                                    <button onclick="acceptFriendRequest('${escapeHtml(req.id)}')" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold transition">同意</button>
+                                </div>
+                            </div>
+                        `;
+                    }).join('');
+                }
+            }
+
+            const outBox = document.getElementById('friends-outgoing-box');
+            const outList = document.getElementById('friends-outgoing-list');
+            if (outBox && outList) {
+                if (!pendingOutgoingRequests.length) {
+                    outBox.classList.add('hidden');
+                } else {
+                    outBox.classList.remove('hidden');
+                    outList.innerHTML = pendingOutgoingRequests.map(req => {
+                        const targetCode = (req.codes || []).find(c => c !== myFriendCode) || '';
+                        return `
+                            <div class="p-2.5 rounded-2xl bg-white border border-slate-200/70 flex items-center justify-between gap-2">
+                                <div class="text-xs text-slate-700 font-mono font-bold">${escapeHtml(targetCode)} <span class="text-[11px] font-sans font-normal text-slate-400">（等待同意中）</span></div>
+                                <button onclick="declineFriendRequest('${escapeHtml(req.id)}', true)" class="text-[11px] text-rose-500 hover:underline font-bold shrink-0">收回</button>
+                            </div>
+                        `;
+                    }).join('');
+                }
+            }
         }
 
         async function removeFriendCode(code) {
-            state.friendCodes = getSavedFriendCodes().filter(c => c !== code);
-            persistState();
+            if (!code) return;
+            const pairId = [myFriendCode, code].sort().join('_');
             if (fbDb && myFriendCode) {
-                const pairId = [myFriendCode, code].sort().join('_');
                 try {
                     await deleteDoc(doc(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'friendLinks', pairId));
-                } catch (e) {}
+                } catch (e) {
+                    showToast('移除好友失敗：' + (e.message || e.code));
+                    return;
+                }
             }
-            loadFriendsProfiles();
-            showToast('已移除好友');
+            if (Array.isArray(state.friendCodes)) {
+                state.friendCodes = state.friendCodes.filter(c => c !== code);
+                persistState();
+            }
+            friendsProfiles = friendsProfiles.filter(f => f.code !== code);
+            renderFriendsList();
+            showToast(`已移除好友 ${code}`);
         }
 
         function loadFriendsProfiles() {
-            const listEl = document.getElementById('friends-list');
-            if (!listEl) return;
             const codes = getCombinedFriendCodes();
             if (!codes.length) {
-                listEl.innerHTML = `<div class="col-span-full text-center py-10 bg-white rounded-3xl border border-dashed border-slate-300 text-slate-400 text-xs">還沒有加入好友，輸入朋友的 6 碼代碼一起背單字吧！</div>`;
+                friendsProfiles = [];
+                if (!document.getElementById('view-friends').classList.contains('hidden')) {
+                    renderFriendsList();
+                }
                 return;
             }
-            const existingMap = {};
-            friendsProfiles.forEach(p => { if (p && p.code) existingMap[p.code] = p; });
-            friendsProfiles = codes.map(code => existingMap[code] || { code, loading: true });
-            renderFriendsList();
-
             if (!fbDb) return;
             if (unsubscribeFriends) { unsubscribeFriends(); unsubscribeFriends = null; }
             unsubscribeFriends = onSnapshot(collection(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'friendProfiles'), (snap) => {
                 const map = {};
-                snap.docs.forEach(d => { map[d.id] = d.data(); });
-                const latestCodes = getCombinedFriendCodes();
-                friendsProfiles = latestCodes.map(code => map[code] || { code, missing: true });
-                renderFriendsList();
+                snap.docs.forEach(d => {
+                    const data = d.data();
+                    if (data?.code) map[data.code] = data;
+                });
+                friendsProfiles = getCombinedFriendCodes().map(c => map[c] || { code: c, displayName: c, missing: true });
+                if (!document.getElementById('view-friends').classList.contains('hidden')) {
+                    renderFriendsList();
+                }
             }, (err) => {
                 console.warn('讀取好友資料失敗：', err);
-                const latestCodes = getCombinedFriendCodes();
-                friendsProfiles = latestCodes.map(code => ({ code, missing: true, error: true }));
-                renderFriendsList();
+                friendsProfiles = getCombinedFriendCodes().map(c => ({ code: c, displayName: c, error: true }));
+                if (!document.getElementById('view-friends').classList.contains('hidden')) {
+                    renderFriendsList();
+                }
             });
         }
 
         function renderFriendsList() {
-            const listEl = document.getElementById('friends-list');
-            if (!listEl) return;
+            const container = document.getElementById('friends-list');
+            if (!container) return;
+            const codes = getCombinedFriendCodes();
+            if (!codes.length) {
+                container.innerHTML = `<div class="col-span-full text-center py-10 bg-white rounded-3xl border border-dashed border-slate-300 text-slate-400 text-xs">還沒有加入好友，輸入朋友的 6 碼代碼一起背單字吧！</div>`;
+                return;
+            }
             const today = todayStr();
-            listEl.innerHTML = friendsProfiles.map(f => {
-                if (f.loading) {
-                    return `
-                        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between gap-2">
-                            <div>
-                                <div class="text-sm font-bold text-slate-700 font-mono">${escapeHtml(f.code)}</div>
-                                <div class="text-[11px] text-slate-400">正在同步好友資料中…</div>
-                            </div>
-                            <button onclick="removeFriendCode('${escapeHtml(f.code)}')" class="text-[11px] text-rose-500 hover:underline font-bold">移除</button>
-                        </div>
-                    `;
-                }
-                if (f.missing) {
-                    return `
-                        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between gap-2">
-                            <div>
-                                <div class="text-sm font-bold text-slate-700 font-mono">${escapeHtml(f.code)}</div>
-                                <div class="text-[11px] text-slate-400">${f.error ? '讀取雲端資料失敗，請稍後再試' : '尚未找到此代碼的資料（請確認對方已登入）'}</div>
-                            </div>
-                            <button onclick="removeFriendCode('${escapeHtml(f.code)}')" class="text-[11px] text-rose-500 hover:underline font-bold">移除</button>
-                        </div>
-                    `;
-                }
-                const checkedIn = f.lastCheckIn === today;
+            container.innerHTML = codes.map(code => {
+                const f = friendsProfiles.find(x => x.code === code) || { code, displayName: code };
+                const checkedToday = f.lastCheckIn === today;
+                const streak = f.streakCount || 0;
+                const totalWords = f.totalWords || 0;
                 return `
-                    <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm space-y-3">
+                    <div class="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-sm flex flex-col justify-between gap-3">
                         <div class="flex items-start justify-between gap-2">
                             <div class="flex items-center gap-2.5 min-w-0">
-                                <div class="w-10 h-10 rounded-full bg-slate-200 overflow-hidden shrink-0 flex items-center justify-center text-slate-600 font-bold text-sm">
-                                    ${f.photoURL ? `<img src="${escapeHtml(f.photoURL)}" class="w-full h-full object-cover">` : escapeHtml((f.displayName || '友')[0])}
+                                <div class="w-10 h-10 rounded-full bg-slate-100 overflow-hidden flex items-center justify-center text-slate-600 font-bold text-sm shrink-0">
+                                    ${f.photoURL ? `<img src="${escapeHtml(f.photoURL)}" class="w-full h-full object-cover">` : escapeHtml((f.displayName || code).slice(0, 1))}
                                 </div>
                                 <div class="min-w-0">
-                                    <div class="text-sm font-bold text-slate-900 truncate">${escapeHtml(f.displayName || '學習者')}</div>
-                                    <div class="text-[11px] text-slate-400 font-mono">${escapeHtml(f.code)}・${f.totalWords || 0} 字</div>
+                                    <div class="text-sm font-bold text-slate-900 truncate">${escapeHtml(f.displayName || code)}</div>
+                                    <div class="text-[11px] text-slate-400 font-mono">${escapeHtml(code)}</div>
                                 </div>
                             </div>
-                            <button onclick="removeFriendCode('${escapeHtml(f.code)}')" title="移除好友" class="p-1 text-slate-300 hover:text-rose-500 transition">✕</button>
+                            <button onclick="removeFriendCode('${escapeHtml(code)}')" title="移除好友" class="text-[11px] text-slate-400 hover:text-rose-500 font-bold px-2 py-1 rounded-lg hover:bg-rose-50 transition">移除</button>
                         </div>
-                        <div class="flex items-center justify-between gap-2">
-                            <div class="flex flex-wrap items-center gap-1.5">
-                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${checkedIn ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70' : 'bg-slate-100 text-slate-500'}">
-                                    ${checkedIn ? '✅ 今日已打卡' : '⏳ 今日未打卡'}
-                                </span>
-                                <span class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200/70 text-[10px] font-bold">
-                                    🔥 ${f.streakCount || 0} 天
-                                </span>
-                            </div>
-                            <button onclick="openNudgeModal('${escapeHtml(f.uid)}', '${escapeHtml(f.code)}', '${escapeHtml(f.displayName || '學習者').replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/80 text-xs font-bold transition shrink-0">
-                                👋 戳一下
-                            </button>
+                        <div class="flex items-center justify-between gap-2 text-xs">
+                            ${f.error
+                                ? `<span class="text-rose-500 font-medium">讀取雲端資料失敗</span>`
+                                : f.missing
+                                    ? `<span class="text-slate-400">尚未建立雲端名片</span>`
+                                    : `<div class="flex items-center gap-2 flex-wrap">
+                                        <span class="px-2 py-0.5 rounded-full font-bold text-[10px] ${checkedToday ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}">${checkedToday ? '✅ 今日已打卡' : '⏳ 今日未打卡'}</span>
+                                        <span class="text-amber-700 font-bold">🔥 ${streak}天</span>
+                                        <span class="text-slate-500">${totalWords}字</span>
+                                      </div>`
+                            }
+                            <button onclick="openNudgeModal('${escapeHtml(f.uid || '')}', '${escapeHtml(code)}', '${escapeHtml(f.displayName || code).replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/70 text-[11px] font-bold whitespace-nowrap transition shrink-0">👋 戳一下</button>
                         </div>
                     </div>
                 `;
@@ -3642,48 +3758,51 @@
             }
             box.classList.remove('hidden');
             list.innerHTML = receivedNudges.map(n => `
-                <div class="p-3 rounded-2xl bg-white border border-amber-200/60 flex items-start justify-between gap-2">
+                <div class="p-3 rounded-2xl bg-white border border-amber-200/70 flex items-start justify-between gap-2">
                     <div class="space-y-0.5 min-w-0">
-                        <div class="text-xs font-bold text-slate-900">👋 ${escapeHtml(n.fromName || '好友')} 提醒你：</div>
-                        <div class="text-xs text-slate-700 leading-relaxed">${escapeHtml(n.message || '今天還沒背單字喔！')}</div>
+                        <div class="text-xs font-bold text-slate-900">${escapeHtml(n.fromName || '好友')} <span class="font-normal text-slate-400">戳了你一下</span></div>
+                        <div class="text-xs text-amber-900">${escapeHtml(n.message || '快點來背單字打卡喔！')}</div>
                     </div>
-                    <button onclick="dismissNudge('${escapeHtml(n.id)}')" class="text-[11px] text-slate-400 hover:text-slate-600 shrink-0">知道了</button>
+                    <button onclick="dismissNudge('${escapeHtml(n.id)}')" class="text-[11px] text-slate-400 hover:text-slate-700 font-bold shrink-0">已讀</button>
                 </div>
             `).join('');
         }
 
-        function openNudgeModal(toUid, toCode, toName) {
-            document.getElementById('nudge-target-uid').value = toUid;
-            document.getElementById('nudge-target-code').value = toCode || '';
-            document.getElementById('nudge-target-name').textContent = toName;
+        function openNudgeModal(targetUid, targetCode, targetName) {
+            document.getElementById('nudge-target-uid').value = targetUid || '';
+            document.getElementById('nudge-target-code').value = targetCode || '';
+            document.getElementById('nudge-target-name').textContent = targetName || targetCode || '好友';
             document.getElementById('nudge-custom-message').value = '今天還沒背單字喔！快點來打卡～';
             openModal('modal-nudge');
         }
 
-        function setNudgePreset(msg) {
-            document.getElementById('nudge-custom-message').value = msg;
+        function setNudgePreset(text) {
+            const el = document.getElementById('nudge-custom-message');
+            if (el) el.value = text;
         }
 
         async function confirmSendNudge() {
-            const toUid = document.getElementById('nudge-target-uid').value;
-            const toCode = document.getElementById('nudge-target-code').value;
+            if (!fbDb || !currentUser || currentUser.isAnonymous) {
+                return showToast('請先登入 Google 帳號');
+            }
+            const toUid = document.getElementById('nudge-target-uid').value.trim();
+            const toCode = document.getElementById('nudge-target-code').value.trim();
             const message = document.getElementById('nudge-custom-message').value.trim();
-            if (!toUid && !toCode) return;
-            if (!message) return showToast('請輸入要傳送的提醒訊息');
-            if (!fbDb || !currentUser || currentUser.isAnonymous) return showToast('請先登入 Google 帳號');
+            if (!message) return showToast('請輸入提醒訊息');
             try {
                 await addDoc(collection(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'nudges'), {
+                    fromUid: currentUser.uid,
+                    fromCode: myFriendCode,
+                    fromName: currentUser.displayName || (currentUser.email ? currentUser.email.split('@')[0] : '好友'),
                     toUid,
                     toCode,
-                    fromUid: currentUser.uid,
-                    fromName: currentUser.displayName || (currentUser.email ? currentUser.email.split('@')[0] : '好友'),
                     message,
                     createdAt: Date.now()
                 });
                 closeModal('modal-nudge');
                 showToast('👋 已送出提醒訊息！');
             } catch (e) {
-                showToast('傳送失敗：' + (e.message || e.code));
+                showToast('送出提醒失敗：' + (e.message || e.code));
             }
         }
 
@@ -4260,7 +4379,7 @@
             answerParticleQuiz, answerChoice, rateWord, nextQuizQuestion,
             openGrammarLibraryView, toggleParticleGroup, openNewGrammarFromLibrary,
             openPublicLibraryView, filterPublicLevel, previewPublicDeck, importPublicDeck, shareDeckToPublic, unsharePublicDeck, openSharePublicModal, confirmShareDeckToPublic,
-            openFriendsView, copyMyFriendCode, addFriendByCode, removeFriendCode, openNudgeModal, setNudgePreset, confirmSendNudge, dismissNudge, clearAllNudges, requestNotificationPermission,
+            openFriendsView, copyMyFriendCode, addFriendByCode, acceptFriendRequest, declineFriendRequest, removeFriendCode, openNudgeModal, setNudgePreset, confirmSendNudge, dismissNudge, clearAllNudges, requestNotificationPermission,
             openSettingsModal, saveSettings, loginWithGoogle, logoutGoogle,
             dailyCheckIn, openReviewReportModal, exportAllData, importJsonFile,
             openAiImportModal, handleAiImportFileSelect, runAiImportParse, toggleAllAiImportChecks, confirmAiImportWords
