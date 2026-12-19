@@ -101,29 +101,19 @@
                 <div class="flex items-start justify-between gap-3">
                     <div>
                         <div class="flex items-center gap-2">
-                            <h2 class="text-base sm:text-lg font-bold text-slate-900">學習進度總覽</h2>
-                            <span id="overall-progress-badge" class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold">0%</span>
+                            <h1 class="text-lg sm:text-xl font-bold text-slate-900">學習進度總覽</h1>
+                            <span id="overall-progress-badge" class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-bold">0%</span>
                         </div>
-                        <p class="text-xs text-slate-500 mt-0.5">記憶曲線自動追蹤生疏單字</p>
+                        <p class="text-xs text-slate-500 mt-0.5">每天背一點，累積屬於自己的日語單字庫</p>
                     </div>
-                </div>
-
-                <!-- 主要按鈕列 -->
-                <div class="grid grid-cols-2 gap-2.5">
-                    <button onclick="dailyCheckIn()" id="home-checkin-btn" class="py-2.5 px-3 rounded-2xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition">
+                    <button onclick="dailyCheckIn()" class="px-3 py-1.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 text-xs font-bold flex items-center gap-1 whitespace-nowrap transition shrink-0">
                         <span>🔥</span>
                         <span id="home-checkin-text">今日打卡 (0天)</span>
                     </button>
-                    <button onclick="startSmartReview()" class="py-2.5 px-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition shadow-sm">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
-                        </svg>
-                        <span>智慧複習</span>
-                    </button>
                 </div>
 
-                <!-- 快捷入口：AI 助詞填空 & 句型／助詞庫 & 公用單字庫 -->
-                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                <!-- 快捷入口：AI 助詞填空 & 句型／助詞庫 & 公用單字庫 & 好友共學 -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                     <button onclick="startParticleQuizDirect()" class="py-2.5 px-3 rounded-2xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200/80 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition">
                         <span>✨</span>
                         <span>AI 助詞填空</span>
@@ -132,9 +122,14 @@
                         <span>📚</span>
                         <span>句型／助詞庫</span>
                     </button>
-                    <button onclick="openPublicLibraryView()" class="col-span-2 sm:col-span-1 py-2.5 px-3 rounded-2xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/80 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition">
+                    <button onclick="openPublicLibraryView()" class="py-2.5 px-3 rounded-2xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/80 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition">
                         <span>🌐</span>
                         <span>公用單字庫</span>
+                    </button>
+                    <button onclick="openFriendsView()" id="btn-home-friends" class="relative py-2.5 px-3 rounded-2xl bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200/80 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition">
+                        <span>👥</span>
+                        <span>好友共學</span>
+                        <span id="friends-nudge-badge" class="hidden absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center shadow-sm">0</span>
                     </button>
                 </div>
 
@@ -307,6 +302,72 @@
                 <div id="public-level-filters" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 sm:pb-0"></div>
             </div>
             <div id="public-library-list" class="grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
+        </section>
+
+        <!-- 視圖 3.8：好友共學與監督 -->
+        <section id="view-friends" class="hidden space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex items-start gap-3">
+                    <button onclick="showView('home')" class="p-2 rounded-xl bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 transition shrink-0">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"></path>
+                        </svg>
+                    </button>
+                    <div>
+                        <h1 class="text-xl font-bold text-slate-900">👥 好友共學</h1>
+                        <p class="text-xs text-slate-500 mt-0.5">互相追蹤今日打卡狀態，還可自訂訊息「戳一下」提醒對方</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 未登入提示 -->
+            <div id="friends-login-prompt" class="hidden bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm text-center space-y-3">
+                <div class="text-3xl">🔐</div>
+                <div class="text-sm font-bold text-slate-900">登入 Google 帳號以啟用好友共學</div>
+                <p class="text-xs text-slate-500">登入後將自動產生專屬 6 碼好友代碼，並與朋友即時同步打卡與提醒。</p>
+                <button onclick="loginWithGoogle()" class="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition">使用 Google 登入</button>
+            </div>
+
+            <!-- 已登入主內容 -->
+            <div id="friends-main-content" class="space-y-5">
+                <!-- 我的好友代碼與加好友 -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm space-y-2.5">
+                        <div class="text-xs font-bold text-slate-500">我的專屬好友代碼</div>
+                        <div class="flex items-center justify-between gap-2">
+                            <div id="my-friend-code" class="text-2xl font-extrabold tracking-widest text-slate-900 font-mono">------</div>
+                            <button onclick="copyMyFriendCode()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">複製代碼</button>
+                        </div>
+                        <p class="text-[11px] text-slate-400">把這組代碼傳給朋友，就能互相看到打卡進度囉！</p>
+                    </div>
+                    <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm space-y-2.5">
+                        <div class="text-xs font-bold text-slate-500">新增好友</div>
+                        <div class="flex items-center gap-2">
+                            <input type="text" id="input-add-friend-code" maxlength="8" placeholder="輸入 6 碼好友代碼" class="flex-1 px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-slate-900">
+                            <button onclick="addFriendByCode()" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold whitespace-nowrap transition">＋ 加入</button>
+                        </div>
+                        <p class="text-[11px] text-slate-400">加入後會自動顯示對方的今日打卡與連續天數。</p>
+                    </div>
+                </div>
+
+                <!-- 收到的戳一下提醒 -->
+                <div id="friends-nudges-box" class="hidden bg-amber-50 rounded-3xl p-5 border border-amber-200/80 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <div class="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+                            <span>🔔</span>
+                            <span>收到的提醒訊息</span>
+                        </div>
+                        <button onclick="clearAllNudges()" class="text-[11px] font-bold text-amber-700 hover:underline">全部已讀清除</button>
+                    </div>
+                    <div id="friends-nudges-list" class="space-y-2"></div>
+                </div>
+
+                <!-- 好友打卡狀態列表 -->
+                <div class="space-y-3">
+                    <div class="text-xs font-bold text-slate-500 px-1">好友打卡狀態</div>
+                    <div id="friends-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+                </div>
+            </div>
         </section>
 
         <!-- 視圖 4：測驗區 -->
@@ -632,29 +693,29 @@
                             <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
                         </svg>
                         <div class="text-xs font-bold text-sky-900">點擊選擇 PDF 或照片（JPG / PNG）</div>
-                        <div id="ai-import-filename" class="text-[11px] text-slate-500">建議單次 1～5 頁，辨識速度最快最準確</div>
-                        <input type="file" id="ai-import-file" accept=".pdf,image/*" class="hidden" onchange="handleAiImportFileSelect(event)">
-                    </label>
-                    <div class="flex items-center gap-2">
-                        <select id="ai-import-target-deck" class="flex-1 px-3 py-2.5 border border-slate-200 rounded-xl text-xs bg-white focus:outline-none"></select>
-                        <button id="btn-ai-import-parse" onclick="runAiImportParse()" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold whitespace-nowrap transition">
-                            ✨ 開始辨識
-                        </button>
-                    </div>
-                </div>
-                <!-- 辨識狀態與預覽清單 -->
-                <div id="ai-import-status" class="hidden text-center py-6 text-xs text-slate-500"></div>
-                <div id="ai-import-preview" class="hidden space-y-2">
-                    <div class="flex items-center justify-between px-1">
-                        <span id="ai-import-count" class="text-xs font-bold text-slate-700">辨識到 0 個單字</span>
-                        <button onclick="toggleAllAiImportChecks()" class="text-[11px] font-bold text-sky-700 hover:underline">全選 / 取消全選</button>
-                    </div>
-                    <div id="ai-import-list" class="space-y-2 max-h-64 overflow-y-auto pr-1"></div>
+    <!-- 彈窗：戳一下自訂訊息 -->
+    <div id="modal-nudge" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
+        <div class="bg-white rounded-3xl w-full max-w-md p-6 space-y-4 shadow-xl">
+            <div class="flex items-center justify-between">
+                <h3 class="text-lg font-bold text-slate-900">👋 戳一下提醒好友</h3>
+                <button onclick="closeModal('modal-nudge')" class="p-1 text-slate-400 hover:text-slate-600">✕</button>
+            </div>
+            <input type="hidden" id="nudge-target-uid">
+            <div class="text-xs text-slate-500">
+                傳送對象：<span id="nudge-target-name" class="font-bold text-slate-800"></span>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">自訂提醒訊息</label>
+                <textarea id="nudge-custom-message" rows="3" maxlength="100" placeholder="例如：今天還沒背單字喔！喝杯抹茶快點來～" class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-rose-500"></textarea>
+                <div class="flex flex-wrap gap-1.5 mt-2">
+                    <button type="button" onclick="setNudgePreset('今天還沒背單字喔！快點來打卡～')" class="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-[11px] text-slate-600 font-medium">快點來打卡～</button>
+                    <button type="button" onclick="setNudgePreset('連勝火花快斷掉了🔥 趕快背 5 個字！')" class="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-[11px] text-slate-600 font-medium">連勝快斷啦🔥</button>
+                    <button type="button" onclick="setNudgePreset('餵你喝杯抹茶🍵 一起加油背單字吧！')" class="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-[11px] text-slate-600 font-medium">餵你喝抹茶🍵</button>
                 </div>
             </div>
-            <div class="p-4 border-t border-slate-100 flex items-center justify-end gap-2 bg-slate-50/70 shrink-0">
-                <button onclick="closeModal('modal-ai-import')" class="px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-100">取消</button>
-                <button id="btn-ai-import-confirm" onclick="confirmAiImportWords()" class="hidden px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">＋ 匯入已勾選單字</button>
+            <div class="flex justify-end gap-2 pt-2">
+                <button onclick="closeModal('modal-nudge')" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100">取消</button>
+                <button onclick="confirmSendNudge()" class="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">送出提醒</button>
             </div>
         </div>
     </div>
@@ -691,10 +752,16 @@
         let publicLevelFilter = 'ALL';
         let cloudPublicDecks = [];
         let unsubscribePublic = null;
+        let myFriendCode = '';
+        let friendsProfiles = [];
+        let receivedNudges = [];
+        let unsubscribeNudges = null;
 
         const BUILTIN_PUBLIC_DECKS = [
             {
-                id: 'pub_marugoto_a_o', level: '初級A2', name: '初級A2 (a~o)',
+                id: 'pub_marugoto_a_o',
+                level: '初級A2',
+                name: '初級A2 (a~o)',
                 description: '《まるごと》初級1 (A2) 活動篇：あ・い・う・え・お行（完整收錄，排除人名地名）', author: 'まるごと',
                 words: [
                     { jp: 'あ／あっ', kana: 'あ／あっ', pos: '其他', meaning: '啊' },
@@ -2302,6 +2369,7 @@
                     stateJson: JSON.stringify(state),
                     updatedAt: Date.now()
                 }, { merge: true }).catch(() => {});
+                syncMyFriendProfile();
             }
         }
 
@@ -2329,6 +2397,7 @@
                         updateSyncUI('synced');
                         attachVaultListener(user.uid);
                         attachPublicLibraryListener();
+                        initFriendsForUser(user);
                     }
                 });
             } catch (e) {
@@ -2424,7 +2493,7 @@
         }
 
         function showView(name) {
-            ['home', 'deck', 'grammar', 'public', 'quiz'].forEach(v => {
+            ['home', 'deck', 'grammar', 'public', 'friends', 'quiz'].forEach(v => {
                 document.getElementById(`view-${v}`).classList.toggle('hidden', v !== name);
             });
             if (name === 'home') renderHome();
@@ -2448,8 +2517,10 @@
         }
         function updateCheckInUI() {
             const c = state.streak?.count || 0;
-            document.getElementById('header-streak-count').textContent = `${c}天`;
-            document.getElementById('home-checkin-text').textContent = `今日打卡 (${c}天)`;
+            const headerEl = document.getElementById('header-streak-count');
+            const homeEl = document.getElementById('home-checkin-text');
+            if (headerEl) headerEl.textContent = `${c}天`;
+            if (homeEl) homeEl.textContent = `今日打卡 (${c}天)`;
         }
         function dailyCheckIn() {
             const today = todayStr();
@@ -2510,8 +2581,10 @@
             document.getElementById('stat-weak').textContent = weak;
             document.getElementById('stat-learning').textContent = learning;
             document.getElementById('stat-mastered').textContent = mastered;
-            document.getElementById('overall-progress-badge').textContent = `${pct}%`;
-            document.getElementById('overall-progress-bar').style.width = `${pct}%`;
+            const badgeEl = document.getElementById('overall-progress-badge');
+            const barEl = document.getElementById('overall-progress-bar');
+            if (badgeEl) badgeEl.textContent = `${pct}%`;
+            if (barEl) barEl.style.width = `${pct}%`;
 
             const container = document.getElementById('deck-list');
             if (!state.decks.length) {
@@ -3112,6 +3185,268 @@
             }, () => {});
         }
 
+        // --- 好友共學與自訂訊息「戳一下」提醒 ---
+        function generateFriendCode(uidStr) {
+            let hash = 0;
+            for (let i = 0; i < uidStr.length; i++) {
+                hash = ((hash << 5) - hash) + uidStr.charCodeAt(i);
+                hash |= 0;
+            }
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            let code = '';
+            let n = Math.abs(hash);
+            for (let i = 0; i < 6; i++) {
+                code += chars[(n + i * 7) % chars.length];
+                n = Math.floor(n / 31) + uidStr.charCodeAt(i % uidStr.length);
+            }
+            return code;
+        }
+
+        async function initFriendsForUser(user) {
+            if (!fbDb || !user || user.isAnonymous) return;
+            myFriendCode = generateFriendCode(user.uid);
+            const codeEl = document.getElementById('my-friend-code');
+            if (codeEl) codeEl.textContent = myFriendCode;
+            await syncMyFriendProfile();
+            attachNudgesListener(user.uid);
+            loadFriendsProfiles();
+        }
+
+        async function syncMyFriendProfile() {
+            if (!fbDb || !currentUser || currentUser.isAnonymous) return;
+            if (!myFriendCode) myFriendCode = generateFriendCode(currentUser.uid);
+            const totalWords = state.decks.reduce((sum, d) => sum + (d.words?.length || 0), 0);
+            try {
+                await setDoc(doc(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'friendProfiles', myFriendCode), {
+                    uid: currentUser.uid,
+                    code: myFriendCode,
+                    displayName: currentUser.displayName || (currentUser.email ? currentUser.email.split('@')[0] : '學習者'),
+                    photoURL: currentUser.photoURL || '',
+                    streakCount: state.streak?.count || 0,
+                    lastCheckIn: state.streak?.lastDate || '',
+                    totalWords,
+                    updatedAt: Date.now()
+                }, { merge: true });
+            } catch (e) {}
+        }
+
+        function attachNudgesListener(userId) {
+            if (!fbDb || unsubscribeNudges) return;
+            unsubscribeNudges = onSnapshot(collection(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'nudges'), (snap) => {
+                receivedNudges = snap.docs
+                    .map(d => ({ id: d.id, ...d.data() }))
+                    .filter(n => n.toUid === userId)
+                    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                updateNudgeBadge();
+                if (!document.getElementById('view-friends').classList.contains('hidden')) {
+                    renderNudgesList();
+                }
+            }, () => {});
+        }
+
+        function updateNudgeBadge() {
+            const badge = document.getElementById('friends-nudge-badge');
+            if (!badge) return;
+            if (receivedNudges.length > 0) {
+                badge.textContent = receivedNudges.length > 9 ? '9+' : receivedNudges.length;
+                badge.classList.remove('hidden');
+            } else {
+                badge.classList.add('hidden');
+            }
+        }
+
+        function openFriendsView() {
+            const loggedIn = Boolean(currentUser && !currentUser.isAnonymous);
+            document.getElementById('friends-login-prompt').classList.toggle('hidden', loggedIn);
+            document.getElementById('friends-main-content').classList.toggle('hidden', !loggedIn);
+            if (loggedIn) {
+                if (!myFriendCode) myFriendCode = generateFriendCode(currentUser.uid);
+                document.getElementById('my-friend-code').textContent = myFriendCode;
+                renderNudgesList();
+                loadFriendsProfiles();
+            }
+            showView('friends');
+        }
+
+        function copyMyFriendCode() {
+            if (!myFriendCode) return showToast('請先登入 Google 帳號');
+            const input = document.createElement('input');
+            input.value = myFriendCode;
+            document.body.appendChild(input);
+            input.select();
+            try {
+                document.execCommand('copy');
+                showToast(`已複製好友代碼：${myFriendCode}`);
+            } catch (e) {
+                showToast('複製失敗，請手動選取複製');
+            }
+            document.body.removeChild(input);
+        }
+
+        function getSavedFriendCodes() {
+            if (!Array.isArray(state.friendCodes)) state.friendCodes = [];
+            return state.friendCodes;
+        }
+
+        async function addFriendByCode() {
+            if (!fbDb || !currentUser || currentUser.isAnonymous) {
+                return showToast('請先登入 Google 帳號');
+            }
+            const raw = document.getElementById('input-add-friend-code').value.trim().toUpperCase();
+            if (!raw || raw.length < 4) return showToast('請輸入正確的好友代碼');
+            if (raw === myFriendCode) return showToast('不能加入自己的好友代碼喔！');
+            const codes = getSavedFriendCodes();
+            if (codes.includes(raw)) return showToast('這位朋友已經在你的名單中了');
+            codes.unshift(raw);
+            state.friendCodes = codes;
+            persistState();
+            document.getElementById('input-add-friend-code').value = '';
+            await loadFriendsProfiles();
+            showToast(`已加入好友代碼：${raw}`);
+        }
+
+        function removeFriendCode(code) {
+            state.friendCodes = getSavedFriendCodes().filter(c => c !== code);
+            persistState();
+            loadFriendsProfiles();
+            showToast('已移除好友');
+        }
+
+        function loadFriendsProfiles() {
+            const listEl = document.getElementById('friends-list');
+            if (!listEl) return;
+            const codes = getSavedFriendCodes();
+            if (!codes.length) {
+                listEl.innerHTML = `<div class="col-span-full text-center py-10 bg-white rounded-3xl border border-dashed border-slate-300 text-slate-400 text-xs">還沒有加入好友，輸入朋友的 6 碼代碼一起背單字吧！</div>`;
+                return;
+            }
+            if (!fbDb) return;
+            onSnapshot(collection(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'friendProfiles'), (snap) => {
+                const map = {};
+                snap.docs.forEach(d => { map[d.id] = d.data(); });
+                friendsProfiles = codes.map(code => map[code] || { code, missing: true });
+                renderFriendsList();
+            }, () => {});
+        }
+
+        function renderFriendsList() {
+            const listEl = document.getElementById('friends-list');
+            if (!listEl) return;
+            const today = todayStr();
+            listEl.innerHTML = friendsProfiles.map(f => {
+                if (f.missing) {
+                    return `
+                        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between gap-2">
+                            <div>
+                                <div class="text-sm font-bold text-slate-700 font-mono">${escapeHtml(f.code)}</div>
+                                <div class="text-[11px] text-slate-400">尚未找到此代碼的資料（請確認對方已登入）</div>
+                            </div>
+                            <button onclick="removeFriendCode('${escapeHtml(f.code)}')" class="text-[11px] text-rose-500 hover:underline font-bold">移除</button>
+                        </div>
+                    `;
+                }
+                const checkedIn = f.lastCheckIn === today;
+                return `
+                    <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm space-y-3">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                <div class="w-10 h-10 rounded-full bg-slate-200 overflow-hidden shrink-0 flex items-center justify-center text-slate-600 font-bold text-sm">
+                                    ${f.photoURL ? `<img src="${escapeHtml(f.photoURL)}" class="w-full h-full object-cover">` : escapeHtml((f.displayName || '友')[0])}
+                                </div>
+                                <div class="min-w-0">
+                                    <div class="text-sm font-bold text-slate-900 truncate">${escapeHtml(f.displayName || '學習者')}</div>
+                                    <div class="text-[11px] text-slate-400 font-mono">${escapeHtml(f.code)}・${f.totalWords || 0} 字</div>
+                                </div>
+                            </div>
+                            <button onclick="removeFriendCode('${escapeHtml(f.code)}')" title="移除好友" class="p-1 text-slate-300 hover:text-rose-500 transition">✕</button>
+                        </div>
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-1.5">
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${checkedIn ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70' : 'bg-slate-100 text-slate-500'}">
+                                    ${checkedIn ? '✅ 今日已打卡' : '⏳ 今日未打卡'}
+                                </span>
+                                <span class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200/70 text-[10px] font-bold">
+                                    🔥 ${f.streakCount || 0} 天
+                                </span>
+                            </div>
+                            <button onclick="openNudgeModal('${escapeHtml(f.uid)}', '${escapeHtml(f.displayName || '學習者').replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/80 text-xs font-bold transition">
+                                👋 戳一下
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderNudgesList() {
+            const box = document.getElementById('friends-nudges-box');
+            const list = document.getElementById('friends-nudges-list');
+            if (!box || !list) return;
+            if (!receivedNudges.length) {
+                box.classList.add('hidden');
+                return;
+            }
+            box.classList.remove('hidden');
+            list.innerHTML = receivedNudges.map(n => `
+                <div class="p-3 rounded-2xl bg-white border border-amber-200/60 flex items-start justify-between gap-2">
+                    <div class="space-y-0.5 min-w-0">
+                        <div class="text-xs font-bold text-slate-900">👋 ${escapeHtml(n.fromName || '好友')} 提醒你：</div>
+                        <div class="text-xs text-slate-700 leading-relaxed">${escapeHtml(n.message || '今天還沒背單字喔！')}</div>
+                    </div>
+                    <button onclick="dismissNudge('${escapeHtml(n.id)}')" class="text-[11px] text-slate-400 hover:text-slate-600 shrink-0">知道了</button>
+                </div>
+            `).join('');
+        }
+
+        function openNudgeModal(toUid, toName) {
+            document.getElementById('nudge-target-uid').value = toUid;
+            document.getElementById('nudge-target-name').textContent = toName;
+            document.getElementById('nudge-custom-message').value = '今天還沒背單字喔！快點來打卡～';
+            openModal('modal-nudge');
+        }
+
+        function setNudgePreset(msg) {
+            document.getElementById('nudge-custom-message').value = msg;
+        }
+
+        async function confirmSendNudge() {
+            const toUid = document.getElementById('nudge-target-uid').value;
+            const message = document.getElementById('nudge-custom-message').value.trim();
+            if (!toUid) return;
+            if (!message) return showToast('請輸入要傳送的提醒訊息');
+            if (!fbDb || !currentUser || currentUser.isAnonymous) return showToast('請先登入 Google 帳號');
+            try {
+                await addDoc(collection(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'nudges'), {
+                    toUid,
+                    fromUid: currentUser.uid,
+                    fromName: currentUser.displayName || (currentUser.email ? currentUser.email.split('@')[0] : '好友'),
+                    message,
+                    createdAt: Date.now()
+                });
+                closeModal('modal-nudge');
+                showToast('👋 已送出提醒訊息！');
+            } catch (e) {
+                showToast('傳送失敗：' + (e.message || e.code));
+            }
+        }
+
+        async function dismissNudge(nudgeId) {
+            if (!fbDb) return;
+            try {
+                await deleteDoc(doc(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'nudges', nudgeId));
+            } catch (e) {}
+        }
+
+        async function clearAllNudges() {
+            if (!fbDb || !receivedNudges.length) return;
+            for (const n of receivedNudges) {
+                try {
+                    await deleteDoc(doc(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'nudges', n.id));
+                } catch (e) {}
+            }
+            showToast('已清除所有提醒訊息');
+        }
+
         async function callGeminiJson(promptText) {
             const apiKey = requireGeminiKey();
             if (!apiKey) return null;
@@ -3668,6 +4003,7 @@
             answerParticleQuiz, answerChoice, rateWord, nextQuizQuestion,
             openGrammarLibraryView, toggleParticleGroup, openNewGrammarFromLibrary,
             openPublicLibraryView, filterPublicLevel, previewPublicDeck, importPublicDeck, shareDeckToPublic, unsharePublicDeck, openSharePublicModal, confirmShareDeckToPublic,
+            openFriendsView, copyMyFriendCode, addFriendByCode, removeFriendCode, openNudgeModal, setNudgePreset, confirmSendNudge, dismissNudge, clearAllNudges,
             openSettingsModal, saveSettings, loginWithGoogle, logoutGoogle,
             dailyCheckIn, openReviewReportModal, exportAllData, importJsonFile,
             openAiImportModal, handleAiImportFileSelect, runAiImportParse, toggleAllAiImportChecks, confirmAiImportWords
