@@ -3309,12 +3309,26 @@
                 cloudFriendLinks = snap.docs
                     .map(d => ({ id: d.id, ...d.data() }))
                     .filter(link => Array.isArray(link.codes) && myFriendCode && link.codes.includes(myFriendCode));
+                // 同步清理本機已不存在於雲端連結的舊代碼，確保任一方刪除後雙方皆同步消失
+                const activeCodes = new Set();
+                cloudFriendLinks.forEach(link => {
+                    (link.codes || []).forEach(c => {
+                        if (c && c !== myFriendCode) activeCodes.add(c);
+                    });
+                });
+                const prevCodes = Array.isArray(state.friendCodes) ? state.friendCodes : [];
+                const nextCodes = Array.from(activeCodes);
+                if (prevCodes.length !== nextCodes.length || prevCodes.some(c => !activeCodes.has(c))) {
+                    state.friendCodes = nextCodes;
+                    persistState();
+                }
                 loadFriendsProfiles();
             }, () => {});
         }
 
         function getCombinedFriendCodes() {
-            const set = new Set(Array.isArray(state.friendCodes) ? state.friendCodes : []);
+            // 以雲端 friendLinks 為唯一真實來源，避免單邊刪除後另一方仍保留舊代碼
+            const set = new Set();
             cloudFriendLinks.forEach(link => {
                 (link.codes || []).forEach(c => {
                     if (c && c !== myFriendCode) set.add(c);
