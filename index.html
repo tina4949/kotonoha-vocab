@@ -2290,7 +2290,7 @@
         async function callGeminiJson(promptText) {
             const apiKey = requireGeminiKey();
             if (!apiKey) return null;
-            const models = ['gemini-2.5-flash-preview-09-2025', 'gemini-2.0-flash', 'gemini-1.5-flash'];
+            const models = ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
             let lastErr = null;
             for (const model of models) {
                 try {
@@ -2333,7 +2333,7 @@
             btn.disabled = true;
             btn.innerHTML = '<span>⏳ 查詢中...</span>';
             try {
-                const models = ['gemini-2.5-flash-preview-09-2025', 'gemini-2.0-flash', 'gemini-1.5-flash'];
+                const models = ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
                 const promptText = `你是一位日語教材整理專家。請從這份檔案（PDF 或照片）中提取所有出現的日文單字、會話或文法，並以 JSON 回傳：{ "deckName": "建議的單字本名稱（若無標題可簡短命名）", "words": [{ "jp": "標準日文寫法", "kana": "平假名或片假名讀音", "masu": "若為動詞請提供ます形，否則空字串", "pos": "請從：名詞、一類動詞、二類動詞、三類動詞、い形容詞、な形容詞、副詞、句型、助詞、其他 中擇一", "meaning": "簡明繁體中文意思", "example": "若圖檔中有例句請附上，否則可留空或提供一句簡短例句" }] }`;
                 let data = null;
                 let lastErr = null;
@@ -2825,7 +2825,7 @@
             preview.classList.add('hidden');
             confirmBtn.classList.add('hidden');
             try {
-                const models = ['gemini-2.5-flash-preview-09-2025', 'gemini-2.0-flash', 'gemini-1.5-flash'];
+                const models = ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
                 const promptText = `你是一位日語教材整理專家。請從這份檔案（PDF 或照片）中提取所有出現的日文單字、會話或文法，並以 JSON 回傳：{ "deckName": "建議的單字本名稱", "words": [{ "jp": "標準日文寫法", "kana": "平假名或片假名讀音", "masu": "若為動詞請提供ます形，否則空字串", "pos": "名詞、一類動詞、二類動詞、三類動詞、い形容詞、な形容詞、副詞、句型、助詞、其他", "meaning": "簡明繁體中文意思", "example": "例句或空字串" }] }`;
                 let data = null, lastErr = null;
                 for (const model of models) {
