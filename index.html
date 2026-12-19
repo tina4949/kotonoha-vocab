@@ -4675,12 +4675,45 @@
                 status.classList.add('hidden');
                 preview.classList.remove('hidden');
                 confirmBtn.classList.remove('hidden');
-                document.getElementById('ai-import-count').textContent = `辨識到 ${aiImportParsedWords.length} 個單字`;
-                document.getElementById('ai-import-list').innerHTML = aiImportParsedWords.map((w, i) => `
-                    <label class="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200/70 cursor-pointer">
-                        <input type="checkbox" class="ai-import-check mt-1 accent-slate-900" data-idx="${i}" checked>
-                        <div class="min-w-0 flex-1"><div class="text-sm font-bold text-slate-900 font-jp">${escapeHtml(w.jp || '')}</div><div class="text-xs text-slate-700">${escapeHtml(w.meaning || '')}</div></div>
-                    </label>`).join('');
+
+                // 自動比對現有單字本中是否已存在相同單字
+                let dupCount = 0;
+                const rowsHtml = aiImportParsedWords.map((w, i) => {
+                    const jp = (w.jp || '').trim();
+                    const kana = (w.kana || '').trim();
+                    const pos = (w.pos || '').trim();
+                    let foundDeck = '';
+                    if (pos !== '句型' && pos !== '助詞' && (jp || kana)) {
+                        for (const deck of state.decks) {
+                            const hit = (deck.words || []).find(ex => {
+                                if (ex.pos === '句型' || ex.pos === '助詞') return false;
+                                const exJp = (ex.jp || '').trim();
+                                const exKana = (ex.kana || '').trim();
+                                return (jp && exJp && exJp === jp) || (kana && exKana && exKana === kana);
+                            });
+                            if (hit) { foundDeck = deck.name; break; }
+                        }
+                    }
+                    const isDup = Boolean(foundDeck);
+                    if (isDup) dupCount++;
+                    return `
+                    <label class="flex items-start gap-2.5 p-3 rounded-xl ${isDup ? 'bg-amber-50/70 border-amber-200/80' : 'bg-slate-50 border-slate-200/70'} border cursor-pointer">
+                        <input type="checkbox" class="ai-import-check mt-1 accent-slate-900" data-idx="${i}" ${isDup ? '' : 'checked'}>
+                        <div class="min-w-0 flex-1 space-y-0.5">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="text-sm font-bold text-slate-900 font-jp">${escapeHtml(jp)}</span>
+                                ${kana ? `<span class="text-xs text-slate-500 font-jp">${escapeHtml(kana)}</span>` : ''}
+                                ${isDup ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">已存在於「${escapeHtml(foundDeck)}」</span>` : ''}
+                            </div>
+                            <div class="text-xs text-slate-700">${escapeHtml(w.meaning || '')}</div>
+                        </div>
+                    </label>`;
+                }).join('');
+
+                document.getElementById('ai-import-count').textContent = dupCount
+                    ? `辨識到 ${aiImportParsedWords.length} 個單字（已自動排除 ${dupCount} 個重複）`
+                    : `辨識到 ${aiImportParsedWords.length} 個單字`;
+                document.getElementById('ai-import-list').innerHTML = rowsHtml;
             } catch (e) {
                 status.textContent = `辨識失敗：${e.message}`;
             } finally {
