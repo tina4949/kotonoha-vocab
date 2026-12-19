@@ -31,12 +31,10 @@
 
     <!-- 頂部導覽列 -->
     <header class="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-slate-200/80">
-        <div class="max-w-4xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2">
-            <!-- 左側 Logo 與標題 -->
-            <div class="flex items-center gap-2 sm:gap-2.5 cursor-pointer shrink-0" onclick="showView('home')">
-                <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-slate-900 text-white flex items-center justify-center font-bold text-sm sm:text-base shadow-sm">
-                    井
-                </div>
+        <div class="max-w-4xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-2">
+            <!-- 左側品牌 Logo -->
+            <div class="flex items-center gap-2 shrink-0 cursor-pointer" onclick="showView('home')">
+                <div class="w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center font-bold text-sm shadow-sm">井</div>
                 <span class="font-bold text-sm sm:text-base tracking-tight text-slate-900 whitespace-nowrap">井鹿背單字</span>
             </div>
 
@@ -528,12 +526,12 @@
                     <button type="button" id="btn-ai-autofill" onclick="autoFillWordWithAi()" class="px-2.5 py-1 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold flex items-center gap-1 transition">
                         <span>✨ AI 智慧填寫</span>
                     </button>
-                </div>
-                <input type="text" id="input-word-jp" placeholder="可輸入漢字、假名或中文" class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm font-jp focus:outline-none focus:ring-2 focus:ring-slate-900">
+                <input type="text" id="input-word-jp" oninput="checkDuplicateWord()" placeholder="可輸入漢字、假名或中文" class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm font-jp focus:outline-none focus:ring-2 focus:ring-slate-900">
+                <div id="word-duplicate-hint" class="hidden mt-1.5 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200/80 text-amber-800 text-[11px] font-medium leading-relaxed"></div>
             </div>
             <div id="field-word-kana">
                 <label class="block text-xs font-semibold text-slate-600 mb-1">讀音 (假名)</label>
-                <input type="text" id="input-word-kana" placeholder="例如：としょかん" class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm font-jp focus:outline-none focus:ring-2 focus:ring-slate-900">
+                <input type="text" id="input-word-kana" oninput="checkDuplicateWord()" placeholder="例如：としょかん" class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm font-jp focus:outline-none focus:ring-2 focus:ring-slate-900">
             </div>
             <div id="field-word-masu">
                 <label class="block text-xs font-semibold text-slate-600 mb-1">ます形 (動詞禮貌形，選填)</label>
@@ -2864,7 +2862,47 @@
             document.getElementById('input-word-examples').value = (w && Array.isArray(w.examples)) ? w.examples.join('\n') : '';
             document.getElementById('input-word-confuse').value = w ? (w.confuse || '') : '';
             toggleGrammarFields();
+            checkDuplicateWord();
             openModal('modal-word');
+        }
+
+        function checkDuplicateWord() {
+            const hint = document.getElementById('word-duplicate-hint');
+            if (!hint) return;
+            const pos = document.getElementById('input-word-pos').value;
+            if (pos === '句型' || pos === '助詞') {
+                hint.classList.add('hidden');
+                return;
+            }
+            const editingId = document.getElementById('input-word-id').value;
+            const jp = document.getElementById('input-word-jp').value.trim();
+            const kana = document.getElementById('input-word-kana').value.trim();
+            if (!jp && !kana) {
+                hint.classList.add('hidden');
+                return;
+            }
+            const matches = [];
+            state.decks.forEach(deck => {
+                (deck.words || []).forEach(w => {
+                    if (editingId && w.id === editingId) return;
+                    if (w.pos === '句型' || w.pos === '助詞') return;
+                    const wJp = (w.jp || '').trim();
+                    const wKana = (w.kana || '').trim();
+                    const sameJp = jp && wJp && wJp === jp;
+                    const sameKana = kana && wKana && wKana === kana;
+                    if (sameJp || sameKana) {
+                        matches.push({ deckName: deck.name, jp: w.jp, meaning: w.meaning });
+                    }
+                });
+            });
+            if (!matches.length) {
+                hint.classList.add('hidden');
+                return;
+            }
+            const preview = matches.slice(0, 2).map(m => `「${escapeHtml(m.deckName)}」（${escapeHtml(m.jp)}：${escapeHtml(m.meaning)}）`).join('、');
+            const more = matches.length > 2 ? ` 等 ${matches.length} 筆` : '';
+            hint.innerHTML = `💡 提醒：這個單字已經存在於 ${preview}${more} 囉！若為不同用法仍可繼續儲存。`;
+            hint.classList.remove('hidden');
         }
 
         function saveWord() {
@@ -4325,6 +4363,7 @@
                 if (data.example) document.getElementById('input-word-example').value = data.example;
                 if (data.confuse) document.getElementById('input-word-confuse').value = data.confuse;
                 toggleGrammarFields();
+                checkDuplicateWord();
                 showToast('✨ AI 已自動填寫完成！');
             } catch (e) {
                 showToast('AI 填寫失敗：' + (e.message || e));
@@ -4703,7 +4742,7 @@
 
         Object.assign(window, {
             showView, closeModal, openDeckModal, saveDeck, deleteDeck, openDeck,
-            openWordModal, saveWord, toggleGrammarFields, toggleStarWord, deleteWord,
+            openWordModal, saveWord, toggleGrammarFields, checkDuplicateWord, toggleStarWord, deleteWord,
             speakJp, autoFillWordWithAi, generateAiExample,
             openTranslateModal, runAiTranslate, addTranslatedWord,
             openQuizSetupModal, startSmartReview, startParticleQuizDirect, startCustomQuiz,
