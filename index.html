@@ -289,7 +289,7 @@
             <div id="grammar-library-list" class="space-y-3"></div>
         </section>
 
-        <!-- 視圖 3.5：公用單字庫 (N5～N1，跨帳號共用) -->
+        <!-- 視圖 3.5：公用單字庫 (跨帳號共用) -->
         <section id="view-public" class="hidden space-y-5">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div class="flex items-start gap-3">
@@ -300,22 +300,11 @@
                     </button>
                     <div>
                         <h1 class="text-xl font-bold text-slate-900">🌐 公用單字庫</h1>
-                        <p class="text-xs text-slate-500 mt-0.5">JLPT N5～N1 共同單字庫，點擊卡片可先預覽內容再決定是否加入</p>
+                        <p class="text-xs text-slate-500 mt-0.5">跨帳號共同單字庫，點擊卡片可先預覽內容再決定是否加入</p>
                     </div>
                 </div>
-                <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 sm:pb-0">
-                    <button onclick="filterPublicLevel('ALL')" data-pub-lvl="ALL" class="pub-lvl-btn px-3 py-1.5 rounded-full text-xs font-bold bg-slate-900 text-white whitespace-nowrap">全部</button>
-                    <button onclick="filterPublicLevel('a~o')" data-pub-lvl="a~o" class="pub-lvl-btn px-3 py-1.5 rounded-full text-xs font-bold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 whitespace-nowrap">a~o</button>
-                    <button onclick="filterPublicLevel('ka~ko')" data-pub-lvl="ka~ko" class="pub-lvl-btn px-3 py-1.5 rounded-full text-xs font-bold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 whitespace-nowrap">ka~ko</button>
-                    <button onclick="filterPublicLevel('sa~so')" data-pub-lvl="sa~so" class="pub-lvl-btn px-3 py-1.5 rounded-full text-xs font-bold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 whitespace-nowrap">sa~so</button>
-                    <button onclick="filterPublicLevel('ta~to')" data-pub-lvl="ta~to" class="pub-lvl-btn px-3 py-1.5 rounded-full text-xs font-bold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 whitespace-nowrap">ta~to</button>
-                    <button onclick="filterPublicLevel('na~no')" data-pub-lvl="na~no" class="pub-lvl-btn px-3 py-1.5 rounded-full text-xs font-bold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 whitespace-nowrap">na~no</button>
-                    <button onclick="filterPublicLevel('ha~ho')" data-pub-lvl="ha~ho" class="pub-lvl-btn px-3 py-1.5 rounded-full text-xs font-bold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 whitespace-nowrap">ha~ho</button>
-                    <button onclick="filterPublicLevel('ma~mo')" data-pub-lvl="ma~mo" class="pub-lvl-btn px-3 py-1.5 rounded-full text-xs font-bold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 whitespace-nowrap">ma~mo</button>
-                    <button onclick="filterPublicLevel('ya~yo')" data-pub-lvl="ya~yo" class="pub-lvl-btn px-3 py-1.5 rounded-full text-xs font-bold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 whitespace-nowrap">ya~yo</button>
-                    <button onclick="filterPublicLevel('ra~ro')" data-pub-lvl="ra~ro" class="pub-lvl-btn px-3 py-1.5 rounded-full text-xs font-bold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 whitespace-nowrap">ra~ro</button>
-                    <button onclick="filterPublicLevel('wa')" data-pub-lvl="wa" class="pub-lvl-btn px-3 py-1.5 rounded-full text-xs font-bold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 whitespace-nowrap">wa</button>
-                </div>
+                <!-- 動態產生的分類篩選按鈕列 -->
+                <div id="public-level-filters" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 sm:pb-0"></div>
             </div>
             <div id="public-library-list" class="grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
         </section>
@@ -603,27 +592,20 @@
                 <h3 class="text-lg font-bold text-slate-900">🌐 分享至公用單字庫</h3>
                 <button onclick="closeModal('modal-share-public')" class="p-1 text-slate-400 hover:text-slate-600">✕</button>
             </div>
-            <p class="text-xs text-slate-500">公開後，所有登入或瀏覽「公用單字庫」的使用者都能預覽並加入這本單字本。</p>
+            <p class="text-xs text-slate-500">公開後，所有瀏覽「公用單字庫」的使用者都能預覽並加入這本單字本。</p>
             <input type="hidden" id="share-public-deck-id">
             <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">單字本</label>
                 <div id="share-public-deck-name" class="px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold text-slate-800"></div>
             </div>
             <div>
-                <label class="block text-xs font-semibold text-slate-600 mb-1">選擇分類標籤</label>
-                <select id="share-public-level" class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-slate-900">
-                    <option value="通用">通用 / 自訂分享</option>
-                    <option value="a~o">a~o</option>
-                    <option value="ka~ko">ka~ko</option>
-                    <option value="sa~so">sa~so</option>
-                    <option value="ta~to">ta~to</option>
-                    <option value="na~no">na~no</option>
-                    <option value="ha~ho">ha~ho</option>
-                    <option value="ma~mo">ma~mo</option>
-                    <option value="ya~yo">ya~yo</option>
-                    <option value="ra~ro">ra~ro</option>
-                    <option value="wa">wa</option>
-                </select>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">選擇現有分類</label>
+                <select id="share-public-level" class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-slate-900"></select>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">或自訂新增分類（選填）</label>
+                <input type="text" id="share-public-custom-level" placeholder="例如：旅遊日語、N3文法、會話精選" class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                <p class="text-[11px] text-slate-400 mt-1">若填寫此欄，將會優先使用您的自訂分類名稱</p>
             </div>
             <div class="flex justify-end gap-2 pt-2">
                 <button onclick="closeModal('modal-share-public')" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100">取消</button>
@@ -712,7 +694,7 @@
 
         const BUILTIN_PUBLIC_DECKS = [
             {
-                id: 'pub_marugoto_a_o', level: 'a~o', name: '初級A2 (a~o)',
+                id: 'pub_marugoto_a_o', level: '初級A2', name: '初級A2 (a~o)',
                 description: '《まるごと》初級1 (A2) 活動篇：あ・い・う・え・お行（完整收錄，排除人名地名）', author: 'まるごと',
                 words: [
                     { jp: 'あ／あっ', kana: 'あ／あっ', pos: '其他', meaning: '啊' },
@@ -874,7 +856,7 @@
                 ]
             },
             {
-                id: 'pub_marugoto_ka_ko', level: 'ka~ko', name: '初級A2 (ka~ko)',
+                id: 'pub_marugoto_ka_ko', level: '初級A2', name: '初級A2 (ka~ko)',
                 description: '《まるごと》初級1 (A2) 活動篇：か・き・く・け・こ行（完整收錄，排除人名地名）', author: 'まるごと',
                 words: [
                     { jp: '火（かようび）', kana: 'か', pos: '名詞', meaning: '星期二' },
@@ -1014,7 +996,7 @@
                 ]
             },
             {
-                id: 'pub_marugoto_sa_so', level: 'sa~so', name: '初級A2 (sa~so)',
+                id: 'pub_marugoto_sa_so', level: '初級A2', name: '初級A2 (sa~so)',
                 description: '《まるごと》初級1 (A2) 活動篇：さ・し・す・せ・そ行（完整收錄，排除人名地名）', author: 'まるごと',
                 words: [
                     { jp: 'さいきん', kana: 'さいきん', pos: '名詞', meaning: '最近' },
@@ -1134,7 +1116,7 @@
                 ]
             },
             {
-                id: 'pub_marugoto_ta_to', level: 'ta~to', name: '初級A2 (ta~to)',
+                id: 'pub_marugoto_ta_to', level: '初級A2', name: '初級A2 (ta~to)',
                 description: '《まるごと》初級1 (A2) 活動篇：た・ち・つ・て・と行（完整收錄，排除人名地名）', author: 'まるごと',
                 words: [
                     { jp: '第～', kana: 'だい～', pos: '其他', meaning: '第～' },
@@ -1260,7 +1242,7 @@
                 ]
             },
             {
-                id: 'pub_marugoto_na_no', level: 'na~no', name: '初級A2 (na~no)',
+                id: 'pub_marugoto_na_no', level: '初級A2', name: '初級A2 (na~no)',
                 description: '《まるごと》初級1 (A2) 活動篇：な・に・ぬ・ね・の行（完整收錄，排除人名地名）', author: 'まるごと',
                 words: [
                     { jp: 'なか', kana: 'なか', pos: '名詞', meaning: '之中／裡面' },
@@ -1300,7 +1282,7 @@
                 ]
             },
             {
-                id: 'pub_marugoto_ha_ho', level: 'ha~ho', name: '初級A2 (ha~ho)',
+                id: 'pub_marugoto_ha_ho', level: '初級A2', name: '初級A2 (ha~ho)',
                 description: '《まるごと》初級1 (A2) 活動篇：は・ひ・ふ・へ・ほ行（完整收錄，排除人名地名）', author: 'まるごと',
                 words: [
                     { jp: 'は', kana: 'は', pos: '名詞', meaning: '牙齒' },
@@ -1406,7 +1388,7 @@
                 ]
             },
             {
-                id: 'pub_marugoto_ma_mo', level: 'ma~mo', name: '初級A2 (ma~mo)',
+                id: 'pub_marugoto_ma_mo', level: '初級A2', name: '初級A2 (ma~mo)',
                 description: '《まるごと》初級1 (A2) 活動篇：ま・み・む・め・も行（完整收錄，排除人名地名）', author: 'まるごと',
                 words: [
                     { jp: 'まあ', kana: 'まあ', pos: '其他', meaning: '哎呀！／啊！' },
@@ -1469,7 +1451,7 @@
                 ]
             },
             {
-                id: 'pub_marugoto_ya_yo', level: 'ya~yo', name: '初級A2 (ya~yo)',
+                id: 'pub_marugoto_ya_yo', level: '初級A2', name: '初級A2 (ya~yo)',
                 description: '《まるごと》初級1 (A2) 活動篇：や・ゆ・よ行（完整收錄，排除人名地名）', author: 'まるごと',
                 words: [
                     { jp: 'やけい', kana: 'やけい', pos: '名詞', meaning: '夜景' },
@@ -1495,7 +1477,7 @@
                 ]
             },
             {
-                id: 'pub_marugoto_ra_ro', level: 'ra~ro', name: '初級A2 (ra~ro)',
+                id: 'pub_marugoto_ra_ro', level: '初級A2', name: '初級A2 (ra~ro)',
                 description: '《まるごと》初級1 (A2) 活動篇：ら・り・る・れ・ろ行（完整收錄，排除人名地名）', author: 'まるごと',
                 words: [
                     { jp: 'ラーメン', kana: 'ラーメン', pos: '名詞', meaning: '拉麵' },
@@ -1518,7 +1500,7 @@
                 ]
             },
             {
-                id: 'pub_marugoto_wa', level: 'wa', name: '初級A2 (wa)',
+                id: 'pub_marugoto_wa', level: '初級A2', name: '初級A2 (wa)',
                 description: '《まるごと》初級1 (A2) 活動篇：わ行（完整收錄，排除人名地名）', author: 'まるごと',
                 words: [
                     { jp: 'わあ', kana: 'わあ', pos: '其他', meaning: '哇' },
@@ -2181,29 +2163,44 @@
             openWordModal(null, presetPos);
         }
 
-        // --- 公用單字庫 (支援點擊卡片預覽內容) ---
+        // --- 公用單字庫 (動態分類 + 初級A2合併 + 自訂分類分享) ---
+        function getAllPublicCategories() {
+            const set = new Set(['初級A2']);
+            [...BUILTIN_PUBLIC_DECKS, ...cloudPublicDecks].forEach(d => {
+                if (d.level && d.level.trim()) set.add(d.level.trim());
+            });
+            return Array.from(set);
+        }
+
+        function renderPublicLevelFilters() {
+            const el = document.getElementById('public-level-filters');
+            if (!el) return;
+            const cats = ['ALL', ...getAllPublicCategories()];
+            if (!cats.includes(publicLevelFilter)) publicLevelFilter = 'ALL';
+            el.innerHTML = cats.map(lvl => {
+                const active = lvl === publicLevelFilter;
+                const label = lvl === 'ALL' ? '全部' : lvl;
+                return `<button onclick="filterPublicLevel('${escapeHtml(lvl).replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition ${active ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'}">${escapeHtml(label)}</button>`;
+            }).join('');
+        }
+
         function openPublicLibraryView() {
             renderPublicLibrary();
             showView('public');
         }
         function filterPublicLevel(lvl) {
             publicLevelFilter = lvl;
-            document.querySelectorAll('.pub-lvl-btn').forEach(btn => {
-                const active = btn.dataset.pubLvl === lvl;
-                btn.className = active
-                    ? 'pub-lvl-btn px-3 py-1.5 rounded-full text-xs font-bold bg-slate-900 text-white whitespace-nowrap'
-                    : 'pub-lvl-btn px-3 py-1.5 rounded-full text-xs font-bold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 whitespace-nowrap';
-            });
             renderPublicLibrary();
         }
         function renderPublicLibrary() {
+            renderPublicLevelFilters();
             const allPublic = [...cloudPublicDecks, ...BUILTIN_PUBLIC_DECKS];
             const filtered = publicLevelFilter === 'ALL'
                 ? allPublic
-                : allPublic.filter(d => d.level === publicLevelFilter);
+                : allPublic.filter(d => (d.level || '通用') === publicLevelFilter);
             const container = document.getElementById('public-library-list');
             if (!filtered.length) {
-                container.innerHTML = `<div class="col-span-full text-center py-12 bg-white rounded-3xl border border-dashed border-slate-300 text-slate-400 text-xs">此等級目前尚無公用單字庫</div>`;
+                container.innerHTML = `<div class="col-span-full text-center py-12 bg-white rounded-3xl border border-dashed border-slate-300 text-slate-400 text-xs">此分類目前尚無公用單字庫</div>`;
                 return;
             }
             container.innerHTML = filtered.map(d => {
@@ -2330,12 +2327,19 @@
             }
             document.getElementById('share-public-deck-id').value = d.id;
             document.getElementById('share-public-deck-name').textContent = `${d.name}（${d.words.length} 字）`;
+
+            const cats = Array.from(new Set(['初級A2', '通用', ...getAllPublicCategories()]));
+            document.getElementById('share-public-level').innerHTML = cats
+                .map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`)
+                .join('');
+            document.getElementById('share-public-custom-level').value = '';
             openModal('modal-share-public');
         }
 
         async function confirmShareDeckToPublic() {
             const deckId = document.getElementById('share-public-deck-id').value;
-            const level = document.getElementById('share-public-level').value || '通用';
+            const customLevel = document.getElementById('share-public-custom-level').value.trim();
+            const level = customLevel || document.getElementById('share-public-level').value || '通用';
             await shareDeckToPublic(deckId, level);
             closeModal('modal-share-public');
         }
@@ -2356,7 +2360,7 @@
                     words: d.words.map(({ jp, kana, masu, pos, meaning, example }) => ({ jp, kana, masu: masu || '', pos: pos || '', meaning, example: example || '' })),
                     createdAt: Date.now()
                 });
-                showToast(`已將「${d.name}」分享至公用單字庫！`);
+                showToast(`已將「${d.name}」分享至公用單字庫（分類：${level}）！`);
             } catch (e) {
                 showToast('分享失敗：' + (e.message || e.code));
             }
