@@ -318,6 +318,10 @@
                         <p class="text-xs text-slate-500 mt-0.5">互相追蹤今日打卡狀態，還可自訂訊息「戳一下」提醒對方</p>
                     </div>
                 </div>
+                <button onclick="requestNotificationPermission()" id="btn-notify-perm" class="px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition shadow-sm shrink-0">
+                    <span id="notify-perm-icon">🔔</span>
+                    <span id="notify-perm-text">開啟通知</span>
+                </button>
             </div>
 
             <!-- 未登入提示 -->
@@ -3331,7 +3335,10 @@
 
                 if (hasLoadedNudgesOnce && list.length > receivedNudges.length) {
                     const newest = list[0];
-                    showToast(`👋 ${newest.fromName || '好友'} 提醒你：${newest.message || '快來背單字喔！'}`, 4500);
+                    const notifyTitle = `👋 ${newest.fromName || '好友'} 提醒你背單字`;
+                    const notifyBody = newest.message || '快來背單字打卡喔！';
+                    showToast(`${notifyTitle}：${notifyBody}`, 4500);
+                    showSystemNotification(notifyTitle, notifyBody);
                 }
                 hasLoadedNudgesOnce = true;
                 receivedNudges = list;
@@ -3340,6 +3347,81 @@
                     renderNudgesList();
                 }
             }, () => {});
+        }
+
+        function updateNotificationBtnUI() {
+            const btn = document.getElementById('btn-notify-perm');
+            const icon = document.getElementById('notify-perm-icon');
+            const text = document.getElementById('notify-perm-text');
+            if (!btn || !icon || !text) return;
+
+            if (!('Notification' in window)) {
+                icon.textContent = '🔕';
+                text.textContent = '裝置不支援通知';
+                btn.className = 'px-3.5 py-2 rounded-xl bg-slate-100 border border-slate-200 text-slate-400 text-xs font-bold flex items-center gap-1.5 shrink-0 cursor-not-allowed';
+                return;
+            }
+
+            const perm = Notification.permission;
+            if (perm === 'granted') {
+                icon.textContent = '🔔';
+                text.textContent = '系統通知已開啟';
+                btn.className = 'px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center gap-1.5 transition shrink-0';
+            } else if (perm === 'denied') {
+                icon.textContent = '🔕';
+                text.textContent = '通知已被封鎖';
+                btn.className = 'px-3.5 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold flex items-center gap-1.5 transition shrink-0';
+            } else {
+                icon.textContent = '🔔';
+                text.textContent = '開啟通知';
+                btn.className = 'px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition shadow-sm shrink-0';
+            }
+        }
+
+        async function requestNotificationPermission() {
+            if (!('Notification' in window)) {
+                showToast('此瀏覽器或裝置不支援系統通知');
+                return;
+            }
+            if (Notification.permission === 'granted') {
+                showToast('系統通知已經開啟囉！');
+                showSystemNotification('井鹿背單字通知測試', '🔔 收到好友「戳一下」時會顯示在這裡！');
+                return;
+            }
+            if (Notification.permission === 'denied') {
+                showToast('通知已被封鎖，請到瀏覽器設定中重新允許通知', 4000);
+                return;
+            }
+            try {
+                const result = await Notification.requestPermission();
+                updateNotificationBtnUI();
+                if (result === 'granted') {
+                    showToast('✅ 已開啟系統通知！');
+                    showSystemNotification('井鹿背單字', '🔔 系統通知已啟用，好友戳一下會立刻提醒你！');
+                } else {
+                    showToast('未允許系統通知');
+                }
+            } catch (e) {
+                showToast('無法要求通知權限：' + (e.message || e));
+            }
+        }
+
+        function showSystemNotification(title, body) {
+            if (!('Notification' in window) || Notification.permission !== 'granted') return;
+            try {
+                const n = new Notification(title, {
+                    body,
+                    tag: 'ika-vocab-nudge',
+                    renotify: true
+                });
+                n.onclick = () => {
+                    window.focus();
+                    openFriendsView();
+                    n.close();
+                };
+            } catch (e) {
+                console.warn('系統通知顯示失敗：', e);
+            }
         }
 
         function updateNudgeBadge() {
@@ -3357,6 +3439,7 @@
             const loggedIn = Boolean(currentUser && !currentUser.isAnonymous);
             document.getElementById('friends-login-prompt').classList.toggle('hidden', loggedIn);
             document.getElementById('friends-main-content').classList.toggle('hidden', !loggedIn);
+            updateNotificationBtnUI();
             if (loggedIn) {
                 if (!myFriendCode) myFriendCode = generateFriendCode(currentUser.uid);
                 document.getElementById('my-friend-code').textContent = myFriendCode;
@@ -3498,7 +3581,7 @@
                             <button onclick="removeFriendCode('${escapeHtml(f.code)}')" title="移除好友" class="p-1 text-slate-300 hover:text-rose-500 transition">✕</button>
                         </div>
                         <div class="flex items-center justify-between gap-2">
-                            <div class="flex items-center gap-1.5">
+                            <div class="flex flex-wrap items-center gap-1.5">
                                 <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${checkedIn ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70' : 'bg-slate-100 text-slate-500'}">
                                     ${checkedIn ? '✅ 今日已打卡' : '⏳ 今日未打卡'}
                                 </span>
@@ -3506,7 +3589,7 @@
                                     🔥 ${f.streakCount || 0} 天
                                 </span>
                             </div>
-                            <button onclick="openNudgeModal('${escapeHtml(f.uid)}', '${escapeHtml(f.code)}', '${escapeHtml(f.displayName || '學習者').replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/80 text-xs font-bold transition">
+                            <button onclick="openNudgeModal('${escapeHtml(f.uid)}', '${escapeHtml(f.code)}', '${escapeHtml(f.displayName || '學習者').replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/80 text-xs font-bold transition shrink-0">
                                 👋 戳一下
                             </button>
                         </div>
@@ -4143,7 +4226,7 @@
             answerParticleQuiz, answerChoice, rateWord, nextQuizQuestion,
             openGrammarLibraryView, toggleParticleGroup, openNewGrammarFromLibrary,
             openPublicLibraryView, filterPublicLevel, previewPublicDeck, importPublicDeck, shareDeckToPublic, unsharePublicDeck, openSharePublicModal, confirmShareDeckToPublic,
-            openFriendsView, copyMyFriendCode, addFriendByCode, removeFriendCode, openNudgeModal, setNudgePreset, confirmSendNudge, dismissNudge, clearAllNudges,
+            openFriendsView, copyMyFriendCode, addFriendByCode, removeFriendCode, openNudgeModal, setNudgePreset, confirmSendNudge, dismissNudge, clearAllNudges, requestNotificationPermission,
             openSettingsModal, saveSettings, loginWithGoogle, logoutGoogle,
             dailyCheckIn, openReviewReportModal, exportAllData, importJsonFile,
             openAiImportModal, handleAiImportFileSelect, runAiImportParse, toggleAllAiImportChecks, confirmAiImportWords
