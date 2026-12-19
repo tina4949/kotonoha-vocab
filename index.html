@@ -4276,6 +4276,189 @@
                 </div>`;
         }
 
+        async function callGeminiJson(promptText) {
+            const apiKey = requireGeminiKey();
+            if (!apiKey) throw new Error('尚未設定 Gemini API Key');
+            const models = ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+            let lastErr = null;
+            for (const model of models) {
+                try {
+                    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+                    const res = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            contents: [{ parts: [{ text: promptText }] }],
+                            generationConfig: { responseMimeType: 'application/json' }
+                        })
+                    });
+                    if (!res.ok) {
+                        const err = await res.json().catch(() => ({}));
+                        lastErr = new Error(err?.error?.message || `HTTP ${res.status}`);
+                        continue;
+                    }
+                    const data = await res.json();
+                    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+                    return JSON.parse(text.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim());
+                } catch (e) {
+                    lastErr = e;
+                }
+            }
+            throw lastErr || new Error('AI 服務暫時無法使用');
+        }
+
+        async function autoFillWordWithAi() {
+            const input = document.getElementById('input-word-jp').value.trim();
+            if (!input) return showToast('請先輸入日文單字、假名或中文');
+            const btn = document.getElementById('btn-ai-autofill');
+            if (btn) { btn.disabled = true; btn.textContent = '⏳ 查詢中...'; }
+            try {
+                const pos = document.getElementById('input-word-pos').value;
+                const data = await callGeminiJson(
+                    `請查詢日文單字或助詞「${input}」（詞性提示：${pos || '自動判斷'}），以 JSON 回傳：{ "jp": "標準日文寫法", "kana": "假名讀音", "masu": "若為動詞請填ます形否則空字串", "pos": "名詞/一類動詞/二類動詞/三類動詞/い形容詞/な形容詞/副詞/句型/助詞/其他", "meaning": "簡明繁體中文意思", "example": "一則簡短日文例句。(繁體中文翻譯。)", "confuse": "若為助詞可填易混淆說明否則空字串" }`
+                );
+                if (data.jp) document.getElementById('input-word-jp').value = data.jp;
+                if (data.kana) document.getElementById('input-word-kana').value = data.kana;
+                if (data.masu) document.getElementById('input-word-masu').value = data.masu;
+                if (data.pos && !pos) document.getElementById('input-word-pos').value = data.pos;
+                if (data.meaning) document.getElementById('input-word-meaning').value = data.meaning;
+                if (data.example) document.getElementById('input-word-example').value = data.example;
+                if (data.confuse) document.getElementById('input-word-confuse').value = data.confuse;
+                toggleGrammarFields();
+                showToast('✨ AI 已自動填寫完成！');
+            } catch (e) {
+                showToast('AI 填寫失敗：' + (e.message || e));
+            } finally {
+                if (btn) { btn.disabled = false; btn.textContent = '✨ AI 智慧填寫'; }
+            }
+        }
+
+        async function generateAiExample(isGrammar = false) {
+            const target = isGrammar
+                ? document.getElementById('input-word-formula').value.trim()
+                : document.getElementById('input-word-jp').value.trim();
+            if (!target) return showToast(isGrammar ? '請先輸入句型公式' : '請先輸入日文單字');
+            try {
+                if (isGrammar) {
+                    const data = await callGeminiJson(
+                        `請為日文句型「${target}」造 2 句實用的對照例句，每句附繁體中文翻譯，以 JSON 回傳：{ "examples": ["例句1。(翻譯1。)", "例句2。(翻譯2。)"] }`
+                    );
+                    if (Array.isArray(data.examples)) {
+                        document.getElementById('input-word-examples').value = data.examples.join('\n');
+                        showToast('✨ 已生成對照例句');
+                    }
+                } else {
+                    const data = await callGeminiJson(
+                        `請為日文單字「${target}」造 1 句簡短實用的初級日文例句並附繁體中文翻譯，以 JSON 回傳：{ "example": "日文例句。(繁體中文翻譯。)" }`
+                    );
+                    if (data.example) {
+                        document.getElementById('input-word-example').value = data.example;
+                        showToast('✨ 已生成例句');
+                    }
+                }
+            } catch (e) {
+                showToast('生成例句失敗：' + (e.message || e));
+            }
+        }
+
+        function openTranslateModal() {
+            const sel = document.getElementById('translate-target-deck');
+            if (sel) {
+                sel.innerHTML = state.decks.length
+                    ? state.decks.map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('')
+                    : `<option value="">（尚未建立單字本）</option>`;
+            }
+            document.getElementById('translate-result')?.classList.add('hidden');
+            openModal('modal-translate');
+        }
+
+        async function runAiTranslate() {
+            const text = document.getElementById('translate-input').value.trim();
+            if (!text) return showToast('請輸入要翻譯的中文句子');
+            const btn = document.getElementById('btn-run-translate');
+            const resBox = document.getElementById('translate-result');
+            if (btn) { btn.disabled = true; btn.textContent = '⏳ 翻譯中...'; }
+            try {
+                const data = await callGeminiJson(
+                    `請將這句中文「${text}」翻譯成自然的日文，並拆解其中的重要單字，以 JSON 回傳：{ "jp": "日文翻譯", "kana": "假名讀音", "words": [{ "jp": "單字", "kana": "讀音", "pos": "詞性", "meaning": "中文意思" }] }`
+                );
+                window._lastTranslateWords = Array.isArray(data.words) ? data.words : [];
+                resBox.innerHTML = `
+                    <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1">
+                        <div class="text-base font-bold text-slate-900 font-jp">${escapeHtml(data.jp || '')}</div>
+                        <div class="text-xs text-slate-500 font-jp">${escapeHtml(data.kana || '')}</div>
+                    </div>
+                    <div class="space-y-2">
+                        <div class="text-xs font-bold text-slate-600">拆解單字（點擊加入單字本）</div>
+                        ${(data.words || []).map((w, i) => `
+                            <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white border border-slate-200/70">
+                                <div class="min-w-0">
+                                    <div class="text-sm font-bold text-slate-900 font-jp">${escapeHtml(w.jp)} <span class="text-xs font-normal text-slate-400">${escapeHtml(w.kana || '')}</span></div>
+                                    <div class="text-xs text-slate-600">${escapeHtml(w.meaning || '')}</div>
+                                </div>
+                                <button onclick="addTranslatedWord(${i})" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold shrink-0">＋ 加入</button>
+                            </div>
+                        `).join('')}
+                    </div>
+                `;
+                resBox.classList.remove('hidden');
+            } catch (e) {
+                showToast('翻譯失敗：' + (e.message || e));
+            } finally {
+                if (btn) { btn.disabled = false; btn.textContent = '翻譯並拆解'; }
+            }
+        }
+
+        function addTranslatedWord(idx) {
+            const w = (window._lastTranslateWords || [])[idx];
+            if (!w) return;
+            const deckId = document.getElementById('translate-target-deck')?.value;
+            let deck = state.decks.find(d => d.id === deckId) || state.decks[0];
+            if (!deck) {
+                deck = { id: uid(), name: '我的單字本', description: '', words: [] };
+                state.decks.unshift(deck);
+            }
+            deck.words.unshift({
+                id: uid(),
+                jp: w.jp || '',
+                kana: w.kana || '',
+                pos: w.pos || '',
+                meaning: w.meaning || '',
+                example: '',
+                starred: false,
+                level: 'new'
+            });
+            recordDailyActivity('added');
+            persistState();
+            renderHome();
+            showToast(`已將「${w.jp}」加入「${deck.name}」`);
+        }
+
+        function openQuizSetupModal(presetDeckId = null) {
+            const sel = document.getElementById('quiz-deck-select');
+            if (sel) {
+                sel.innerHTML = `<option value="ALL">全部單字本</option>` +
+                    state.decks.map(d => `<option value="${d.id}">${escapeHtml(d.name)} (${(d.words || []).length}字)</option>`).join('');
+                if (presetDeckId) sel.value = presetDeckId;
+            }
+            openModal('modal-quiz-setup');
+        }
+
+        function startSmartReview() {
+            const weakWords = getAllWords().filter(w => (w.meaning || '').trim() && getWordLevel(w) !== 'mastered');
+            if (!weakWords.length) return showToast('目前沒有待複習的單字！');
+            quizState = {
+                mode: 'choice',
+                items: weakWords.sort(() => Math.random() - 0.5).slice(0, 10),
+                index: 0,
+                score: 0,
+                answered: false,
+                deckId: 'ALL'
+            };
+            renderQuizQuestion();
+            showView('quiz');
+        }
+
         function answerParticleQuiz(selected) {
             if (quizState.answered) return;
             quizState.answered = true;
