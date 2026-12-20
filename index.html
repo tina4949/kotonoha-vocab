@@ -614,6 +614,13 @@
                                 <div class="text-[11px] text-sky-700">AI 動態出題＋一句話助詞解析</div>
                             </div>
                         </label>
+                        <label class="flex items-center gap-3 p-3 rounded-2xl border border-indigo-200 bg-indigo-50/50 cursor-pointer hover:bg-indigo-50">
+                            <input type="radio" name="quiz-mode" value="listening" class="accent-indigo-600">
+                            <div>
+                                <div class="text-sm font-bold text-indigo-900">🎧 聽力測驗</div>
+                                <div class="text-[11px] text-indigo-700">只聽日語發音，選出正確中文意思</div>
+                            </div>
+                        </label>
                     </div>
                 </div>
                 <div>
@@ -3843,34 +3850,34 @@
                 return;
             }
 
-            if (quizState.mode === 'flashcard') {
+            if (quizState.mode === 'listening') {
+                const all = getAllWords();
+                const distractors = all.filter(w => w.meaning && w.meaning !== item.meaning).sort(() => Math.random() - 0.5).slice(0, 3).map(w => w.meaning);
+                const options = [item.meaning, ...distractors].sort(() => Math.random() - 0.5);
+                const speakText = item.kana || item.jp;
                 document.getElementById('quiz-card').innerHTML = `
-                    <div class="text-center py-6 space-y-4">
-                        <div class="text-3xl font-bold text-slate-900 font-jp">${escapeHtml(item.jp)}</div>
-                        <div class="flex items-center justify-center gap-2">
-                            <button onclick="speakJp('${escapeHtml(item.kana || item.jp).replace(/'/g, "\\'")}', 0.9)" class="px-3.5 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition">
-                                <span>🔊</span>
-                                <span>朗讀</span>
-                            </button>
-                            <button onclick="speakJp('${escapeHtml(item.kana || item.jp).replace(/'/g, "\\'")}', 0.65)" class="px-3.5 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1 transition">
-                                <span>🐢</span>
-                                <span>慢速</span>
-                            </button>
+                    <div class="space-y-5">
+                        <div class="text-center py-6 space-y-4">
+                            <span class="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[11px] font-bold">🎧 聽力測驗・請聽發音選中文</span>
+                            <div class="flex items-center justify-center gap-3 pt-2">
+                                <button onclick="speakJp('${escapeHtml(speakText).replace(/'/g, "\\'")}', 0.9)" class="px-5 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold flex items-center gap-2 shadow-sm transition">
+                                    <span class="text-base">🔊</span>
+                                    <span>再聽一次</span>
+                                </button>
+                                <button onclick="speakJp('${escapeHtml(speakText).replace(/'/g, "\\'")}', 0.65)" class="px-4 py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold flex items-center gap-1.5 transition">
+                                    <span>🐢</span>
+                                    <span>慢速</span>
+                                </button>
+                            </div>
                         </div>
-                        <div id="fc-answer" class="hidden space-y-2 pt-4 border-t border-slate-100">
-                            <div class="text-sm text-slate-500 font-jp">${escapeHtml(item.kana || '')}</div>
-                            <div class="text-lg font-bold text-slate-900">${escapeHtml(item.meaning || '')}</div>
-                            ${item.example ? `<div class="text-xs text-slate-500 font-jp">${escapeHtml(item.example)}</div>` : ''}
+                        <div class="grid grid-cols-1 gap-2.5" id="quiz-options">
+                            ${options.map(opt => `
+                                <button onclick="answerChoice('${escapeHtml(opt).replace(/'/g, "\\'")}', '${escapeHtml(item.meaning).replace(/'/g, "\\'")}')" class="py-3 px-4 rounded-2xl border border-slate-200 hover:bg-slate-50 text-sm font-bold text-slate-800 text-left transition">${escapeHtml(opt)}</button>
+                            `).join('')}
                         </div>
-                        <div id="fc-show-btn-wrap">
-                            <button onclick="document.getElementById('fc-answer').classList.remove('hidden'); document.getElementById('fc-show-btn-wrap').classList.add('hidden'); document.getElementById('fc-rate-wrap').classList.remove('hidden');" class="px-6 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-bold">顯示答案</button>
-                        </div>
-                        <div id="fc-rate-wrap" class="hidden grid grid-cols-3 gap-2 pt-2">
-                            <button onclick="rateWord('${item.id}', '${item.deckId}', 'weak')" class="py-2.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold">生疏</button>
-                            <button onclick="rateWord('${item.id}', '${item.deckId}', 'learning')" class="py-2.5 rounded-xl bg-amber-50 text-amber-700 text-xs font-bold">學習中</button>
-                            <button onclick="rateWord('${item.id}', '${item.deckId}', 'mastered')" class="py-2.5 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-bold">已精通</button>
-                        </div>
+                        <div id="quiz-feedback" class="hidden"></div>
                     </div>`;
+                setTimeout(() => speakJp(speakText, 0.9), 200);
                 return;
             }
             const all = [...getAllWords(), ...(quizState.mode === 'gift' ? quizState.items : [])];
@@ -4116,8 +4123,14 @@
             }
             const fb = document.getElementById('quiz-feedback');
             fb.className = `p-4 rounded-2xl flex items-center justify-between gap-2 ${ok ? 'bg-emerald-50 text-emerald-900' : 'bg-rose-50 text-rose-900'}`;
+            const revealHtml = quizState.mode === 'listening'
+                ? `<div class="text-xs font-jp opacity-80 mt-0.5">答案：${escapeHtml(item.jp)}${item.kana ? `（${escapeHtml(item.kana)}）` : ''}</div>`
+                : '';
             fb.innerHTML = `
-                <div class="text-sm font-bold">${ok ? '✅ 答對了！' : `❌ 正確答案：${escapeHtml(correct)}`}</div>
+                <div>
+                    <div class="text-sm font-bold">${ok ? '✅ 答對了！' : `❌ 正確答案：${escapeHtml(correct)}`}</div>
+                    ${revealHtml}
+                </div>
                 <button onclick="nextQuizQuestion()" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold shrink-0">下一題 →</button>
             `;
             fb.classList.remove('hidden');
