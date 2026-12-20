@@ -2011,19 +2011,25 @@
         function requireGeminiKey() {
             const key = getGeminiKey();
             if (!key) {
-                showToast('請先填入 Google Gemini API Key');
+                showToast('請先點擊右上角設定，填入 Gemini API Key');
                 openSettingsModal();
-                setTimeout(() => document.getElementById('input-gemini-key')?.focus(), 150);
                 return null;
             }
             return key;
         }
-        function speakJp(text) {
-            if (!('speechSynthesis' in window) || !text) return;
+        function speakJp(text, rate = 0.9) {
+            if (!('speechSynthesis' in window) || !text) {
+                showToast('此瀏覽器不支援語音朗讀功能');
+                return;
+            }
             window.speechSynthesis.cancel();
             const u = new SpeechSynthesisUtterance(text);
             u.lang = 'ja-JP';
-            u.rate = 0.9;
+            u.rate = rate;
+            // 優先選用日語語音，提升發音自然度
+            const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+            const jaVoice = voices.find(v => v.lang === 'ja-JP') || voices.find(v => v.lang && v.lang.startsWith('ja'));
+            if (jaVoice) u.voice = jaVoice;
             window.speechSynthesis.speak(u);
         }
 
@@ -3841,6 +3847,16 @@
                 document.getElementById('quiz-card').innerHTML = `
                     <div class="text-center py-6 space-y-4">
                         <div class="text-3xl font-bold text-slate-900 font-jp">${escapeHtml(item.jp)}</div>
+                        <div class="flex items-center justify-center gap-2">
+                            <button onclick="speakJp('${escapeHtml(item.kana || item.jp).replace(/'/g, "\\'")}', 0.9)" class="px-3.5 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition">
+                                <span>🔊</span>
+                                <span>朗讀</span>
+                            </button>
+                            <button onclick="speakJp('${escapeHtml(item.kana || item.jp).replace(/'/g, "\\'")}', 0.65)" class="px-3.5 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1 transition">
+                                <span>🐢</span>
+                                <span>慢速</span>
+                            </button>
+                        </div>
                         <div id="fc-answer" class="hidden space-y-2 pt-4 border-t border-slate-100">
                             <div class="text-sm text-slate-500 font-jp">${escapeHtml(item.kana || '')}</div>
                             <div class="text-lg font-bold text-slate-900">${escapeHtml(item.meaning || '')}</div>
@@ -3862,10 +3878,20 @@
             const options = [item.meaning, ...distractors].sort(() => Math.random() - 0.5);
             document.getElementById('quiz-card').innerHTML = `
                 <div class="space-y-5">
-                    <div class="text-center py-4 space-y-1">
+                    <div class="text-center py-4 space-y-2">
                         ${quizState.mode === 'gift' ? `<span class="px-2.5 py-0.5 rounded-full bg-violet-50 text-violet-700 text-[11px] font-bold">🎁 ${escapeHtml(quizState.giftFrom || '好友')} 的挑戰</span>` : ''}
                         <div class="text-3xl font-bold text-slate-900 font-jp pt-1">${escapeHtml(item.jp)}</div>
                         ${item.kana ? `<div class="text-sm text-slate-500 font-jp">${escapeHtml(item.kana)}</div>` : ''}
+                        <div class="flex items-center justify-center gap-2 pt-1">
+                            <button onclick="speakJp('${escapeHtml(item.kana || item.jp).replace(/'/g, "\\'")}', 0.9)" class="px-3 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1 transition">
+                                <span>🔊</span>
+                                <span>朗讀</span>
+                            </button>
+                            <button onclick="speakJp('${escapeHtml(item.kana || item.jp).replace(/'/g, "\\'")}', 0.65)" class="px-3 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1 transition">
+                                <span>🐢</span>
+                                <span>慢速</span>
+                            </button>
+                        </div>
                     </div>
                     <div class="grid grid-cols-1 gap-2.5" id="quiz-options">
                         ${options.map(opt => `
