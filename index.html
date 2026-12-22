@@ -607,6 +607,13 @@
                                 <div class="text-[11px] text-slate-500">翻轉卡片自我評量</div>
                             </div>
                         </label>
+                        <label class="flex items-center gap-3 p-3 rounded-2xl border border-emerald-200 bg-emerald-50/40 cursor-pointer hover:bg-emerald-50">
+                            <input type="radio" name="quiz-mode" value="listening" class="accent-emerald-600">
+                            <div>
+                                <div class="text-sm font-bold text-emerald-900">🎧 聽力測驗</div>
+                                <div class="text-[11px] text-emerald-700">聽日文發音選出正確的中文意思</div>
+                            </div>
+                        </label>
                         <label class="flex items-center gap-3 p-3 rounded-2xl border border-sky-200 bg-sky-50/50 cursor-pointer hover:bg-sky-50">
                             <input type="radio" name="quiz-mode" value="particle" class="accent-sky-600">
                             <div>
@@ -669,6 +676,18 @@
                 <label class="block text-xs font-bold text-slate-700">Google Gemini API Key</label>
                 <input type="password" id="input-gemini-key" placeholder="AIza..." class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-slate-900">
                 <p class="text-[11px] text-slate-500">僅儲存在您的裝置與帳號設定中，用於 AI 智慧填寫、翻譯拆解與助詞填空。</p>
+            </div>
+            <div class="p-4 rounded-2xl bg-sky-50/70 border border-sky-200/80 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                    <div>
+                        <div class="text-xs font-bold text-sky-900">✨ AI 擬真日文發音（Gemini TTS）</div>
+                        <div class="text-[11px] text-sky-700 mt-0.5">開啟後將使用 Gemini 生成接近真人的日文語調（需先填寫 API Key，發音會快取於本機）</div>
+                    </div>
+                    <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                        <input type="checkbox" id="input-ai-tts" class="sr-only peer">
+                        <div class="w-10 h-5 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:bg-sky-600 after:content-[''] after:absolute after:top-0.5 after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></div>
+                    </label>
+                </div>
             </div>
             <div class="flex justify-end gap-2">
                 <button onclick="closeModal('modal-settings')" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100">取消</button>
@@ -2008,23 +2027,111 @@
         function getGeminiKey() {
             return localStorage.getItem('gemini_api_key') || '';
         }
+        function isAiTtsEnabled() {
+            return localStorage.getItem('ika_ai_tts') === '1' && !!getGeminiKey();
+        }
         function requireGeminiKey() {
             const key = getGeminiKey();
             if (!key) {
-                showToast('請先填入 Google Gemini API Key');
+                showToast('請先在設定中輸入 Gemini API Key');
                 openSettingsModal();
-                setTimeout(() => document.getElementById('input-gemini-key')?.focus(), 150);
                 return null;
             }
             return key;
         }
+        // 本機快取 Gemini 生成的語音（避免重複呼叫消耗額度）
+        const aiTtsCache = new Map();
+        let activeAudio = null;
+
+        async function speakWithGeminiTts(text, key) {
+            if (activeAudio) {
+                activeAudio.pause();
+                activeAudio = null;
+            }
+            if (aiTtsCache.has(text)) {
+                const audio = new Audio(aiTtsCache.get(text));
+                activeAudio = audio;
+                await audio.play();
+                return true;
+            }
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${encodeURIComponent(key)}`;
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{ parts: [{ text: `請用自然、道地的日本母語者語調朗讀以下日文，不要加任何額外說明：\n${text}` }] }],
+                    generationConfig: {
+                        responseModalities: ['AUDIO'],
+                        speechConfig: {
+                            voiceConfig: {
+                                prebuiltVoiceConfig: { voiceName: 'Kore' }
+                            }
+                        }
+                    }
+                })
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const data = await res.json();
+            const part = data.candidates?.[0]?.content?.parts?.[0];
+            const b64 = part?.inlineData?.data;
+            const mime = part?.inlineData?.mimeType || 'audio/wav';
+            if (!b64) throw new Error('無音訊資料');
+
+            let srcUrl = '';
+            // Gemini TTS 常回傳 audio/L16;codec=pcm;rate=24000，需加上 WAV 標頭才能在瀏覽器播放
+            if (/pcm|L16/i.test(mime)) {
+                const rateMatch = mime.match(/rate=(\d+)/);
+                const sampleRate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
+                const pcmBytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+                const wavBuffer = new ArrayBuffer(44 + pcmBytes.length);
+                const view = new DataView(wavBuffer);
+                const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+                writeStr(0, 'RIFF');
+                view.setUint32(4, 36 + pcmBytes.length, true);
+                writeStr(8, 'WAVE');
+                writeStr(12, 'fmt ');
+                view.setUint32(16, 16, true);
+                view.setUint16(20, 1, true);
+                view.setUint16(22, 1, true);
+                view.setUint32(24, sampleRate, true);
+                view.setUint32(28, sampleRate * 2, true);
+                view.setUint16(32, 2, true);
+                view.setUint16(34, 16, true);
+                writeStr(36, 'data');
+                view.setUint32(40, pcmBytes.length, true);
+                new Uint8Array(wavBuffer, 44).set(pcmBytes);
+                srcUrl = URL.createObjectURL(new Blob([wavBuffer], { type: 'audio/wav' }));
+            } else {
+                srcUrl = `data:${mime};base64,${b64}`;
+            }
+
+            aiTtsCache.set(text, srcUrl);
+            const audio = new Audio(srcUrl);
+            activeAudio = audio;
+            await audio.play();
+            return true;
+        }
+
         function speakJp(text) {
-            if (!('speechSynthesis' in window) || !text) {
+            if (!text) return;
+            const cleanText = String(text).trim();
+            if (!cleanText) return;
+
+            // 若開啟 AI 擬真發音且已有 API Key，優先使用 Gemini TTS（失敗時自動退回系統語音）
+            if (isAiTtsEnabled()) {
+                speakWithGeminiTts(cleanText, getGeminiKey()).catch(() => {
+                    speakJpFallback(cleanText);
+                });
+                return;
+            }
+            speakJpFallback(cleanText);
+        }
+
+        function speakJpFallback(cleanText) {
+            if (!('speechSynthesis' in window) || !cleanText) {
                 showToast('目前裝置不支援語音發音功能');
                 return;
             }
-            const cleanText = String(text).trim();
-            if (!cleanText) return;
 
             try {
                 const synth = window.speechSynthesis;
@@ -2040,15 +2147,16 @@
                 const play = () => {
                     const u = new SpeechSynthesisUtterance(cleanText);
                     u.lang = 'ja-JP';
-                    u.rate = 0.9;
+                    u.rate = 0.92;
                     u.volume = 1;
-                    u.pitch = 1;
+                    u.pitch = 1.02;
 
-                    // 主動尋找 iOS / 系統的日文語音物件（iOS 有時單設 lang 不會發音）
+                    // 優先選擇各平台最高品質的自然日文語音（Natural / Neural / Enhanced / Siri / Kyoko）
                     const voices = synth.getVoices ? synth.getVoices() : [];
                     if (voices.length) {
                         const jaVoice =
-                            voices.find(v => v.lang === 'ja-JP' && /kyoko|otoya|siri|hattori|o-ren/i.test(v.name)) ||
+                            voices.find(v => /ja[-_]JP/i.test(v.lang) && /natural|neural|online|enhanced|siri/i.test(v.name)) ||
+                            voices.find(v => v.lang === 'ja-JP' && /nanami|keita|kyoko|otoya|hattori|o-ren/i.test(v.name)) ||
                             voices.find(v => v.lang === 'ja-JP' || v.lang === 'ja_JP') ||
                             voices.find(v => /^ja\b/i.test(v.lang));
                         if (jaVoice) u.voice = jaVoice;
@@ -3688,6 +3796,37 @@
                         <button onclick="nextQuizQuestion()" class="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold">下一題 →</button>
                     </div>
                 `;
+            } else if (quizState.mode === 'listening') {
+                const w = quizState.items[quizState.index];
+                const all = getAllWords().filter(x => x.id !== w.id && x.pos !== '句型' && x.pos !== '助詞');
+                const distractors = all.sort(() => Math.random() - 0.5).slice(0, 3);
+                const opts = [w, ...distractors].sort(() => Math.random() - 0.5);
+                card.innerHTML = `
+                    <div class="text-center space-y-3 py-2">
+                        <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold">🎧 聽力測驗</span>
+                        <div class="pt-2">
+                            <button onclick="speakJp('${escapeHtml(w.jp).replace(/'/g, "\\'")}')" class="inline-flex items-center gap-2 px-6 py-4 rounded-3xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-sm transition active:scale-95">
+                                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path>
+                                </svg>
+                                <span>播放發音</span>
+                            </button>
+                        </div>
+                        <div id="listening-reveal" class="hidden pt-2 space-y-0.5">
+                            <div class="text-2xl font-bold text-slate-900 font-jp">${escapeHtml(w.jp)}</div>
+                            ${w.kana && w.kana !== w.jp ? `<div class="text-xs text-slate-500 font-jp">${escapeHtml(w.kana)}</div>` : ''}
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 gap-2.5">
+                        ${opts.map(opt => `
+                            <button onclick="answerChoice(this, ${opt.id === w.id})" class="quiz-opt w-full p-3.5 rounded-2xl border border-slate-200 hover:bg-slate-50 text-sm font-medium text-slate-800 transition text-left">${escapeHtml(opt.meaning)}</button>
+                        `).join('')}
+                    </div>
+                    <div id="quiz-next-wrap" class="hidden pt-2 text-right">
+                        <button onclick="nextQuizQuestion()" class="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold">下一題 →</button>
+                    </div>
+                `;
+                setTimeout(() => speakJp(w.jp), 200);
             } else if (quizState.mode === 'particle') {
                 const q = quizState.items[quizState.index];
                 const opts = [...(q.options || [])].sort(() => Math.random() - 0.5);
@@ -3760,6 +3899,8 @@
             }
             recordDailyActivity('reviewed');
             persistState();
+            const revealEl = document.getElementById('listening-reveal');
+            if (revealEl) revealEl.classList.remove('hidden');
             document.getElementById('quiz-next-wrap').classList.remove('hidden');
         }
         function answerParticle(btn, selected, answer) {
@@ -4123,11 +4264,15 @@
 
         function openSettingsModal() {
             document.getElementById('input-gemini-key').value = getGeminiKey();
+            const ttsToggle = document.getElementById('input-ai-tts');
+            if (ttsToggle) ttsToggle.checked = localStorage.getItem('ika_ai_tts') === '1';
             openModal('modal-settings');
         }
         function saveSettings() {
             const key = document.getElementById('input-gemini-key').value.trim();
             localStorage.setItem('gemini_api_key', key);
+            const ttsToggle = document.getElementById('input-ai-tts');
+            if (ttsToggle) localStorage.setItem('ika_ai_tts', ttsToggle.checked ? '1' : '0');
             closeModal('modal-settings');
             showToast('設定已儲存');
         }
