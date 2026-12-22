@@ -32,6 +32,12 @@
                     <span>好友</span>
                     <span id="header-nudge-badge" class="hidden absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-slate-900 text-white text-[10px] font-bold flex items-center justify-center">0</span>
                 </button>
+                <button onclick="openSettingsModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition" title="設定">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                </button>
+                <button onclick="openAccountModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition" title="帳號與登入">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                </button>
             </div>
         </div>
     </header>
@@ -362,6 +368,50 @@
             </div>
             <input id="nudge-msg" type="text" placeholder="輸入想提醒對方的訊息..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
             <button onclick="confirmSendNudge()" class="w-full py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold">送出提醒</button>
+        </div>
+    </div>
+
+    <!-- 設定 Modal -->
+    <div id="modal-settings" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-4">
+        <div class="bg-white w-full max-w-md rounded-3xl p-5 space-y-4 shadow-xl">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-bold text-slate-900 flex items-center gap-1.5">
+                    <svg class="w-4 h-4 text-slate-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                    <span>系統設定</span>
+                </h3>
+                <button onclick="closeModal('modal-settings')" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 font-bold">✕</button>
+            </div>
+            <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">Gemini API Key（選填）</label>
+                <input id="settings-gemini-key" type="password" placeholder="輸入你的 Gemini API Key" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10" />
+                <p class="text-[11px] text-slate-400 mt-1">金鑰只會儲存在你的瀏覽器本機，不會上傳至任何伺服器。</p>
+            </div>
+            <div class="flex gap-2 pt-1">
+                <button onclick="exportDataJson()" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">匯出備份 (JSON)</button>
+                <button onclick="saveSettings()" class="flex-1 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">儲存設定</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 帳號／登入 Modal -->
+    <div id="modal-account" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-4">
+        <div class="bg-white w-full max-w-md rounded-3xl p-5 space-y-4 shadow-xl">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-bold text-slate-900 flex items-center gap-1.5">
+                    <svg class="w-4 h-4 text-slate-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                    <span>帳號與登入狀態</span>
+                </h3>
+                <button onclick="closeModal('modal-account')" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 font-bold">✕</button>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
+                <div class="text-xs font-bold text-slate-700">目前狀態：本機模式</div>
+                <div class="text-[11px] text-slate-500">資料已自動儲存在此裝置的瀏覽器中。你的專屬好友代碼為 <span id="account-friend-code" class="font-bold text-slate-900">------</span>。</div>
+            </div>
+            <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">顯示暱稱</label>
+                <input id="account-display-name" type="text" placeholder="輸入你的暱稱" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10" />
+            </div>
+            <button onclick="saveAccountProfile()" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">儲存暱稱</button>
         </div>
     </div>
 
@@ -1019,6 +1069,44 @@
             const msg = document.getElementById('nudge-msg').value.trim() || '快點來打卡～';
             closeModal('modal-nudge');
             showToast(`已提醒 ${nudgeTargetName}：「${msg}」`);
+        }
+
+        // ===== 設定與帳號 =====
+        function openSettingsModal() {
+            document.getElementById('settings-gemini-key').value = localStorage.getItem('ika_gemini_api_key') || '';
+            openModal('modal-settings');
+        }
+
+        function saveSettings() {
+            const key = document.getElementById('settings-gemini-key').value.trim();
+            if (key) localStorage.setItem('ika_gemini_api_key', key);
+            else localStorage.removeItem('ika_gemini_api_key');
+            closeModal('modal-settings');
+            showToast('設定已儲存');
+        }
+
+        function exportDataJson() {
+            const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `ika_vocab_backup_${getTodayStr()}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('已匯出單字本備份檔');
+        }
+
+        function openAccountModal() {
+            document.getElementById('account-friend-code').textContent = state.myCode;
+            document.getElementById('account-display-name').value = state.displayName || '';
+            openModal('modal-account');
+        }
+
+        function saveAccountProfile() {
+            state.displayName = document.getElementById('account-display-name').value.trim();
+            saveState();
+            closeModal('modal-account');
+            showToast('已儲存暱稱');
         }
 
         // 初始化
