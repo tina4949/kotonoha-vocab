@@ -267,7 +267,7 @@
                     </button>
                     <div>
                         <h1 class="text-xl font-bold text-slate-900">📚 句型／助詞庫</h1>
-                        <p class="text-xs text-slate-500 mt-0.5">相同助詞會自動分組收折，點擊即可展開所有使用時機</p>
+                        <p class="text-xs text-slate-500 mt-0.5">相同助詞會自動分組收折，點擊即可展開所有使用時機（可獨立新增，不需綁定單字本）</p>
                     </div>
                 </div>
                 <div class="flex items-center gap-2">
@@ -593,32 +593,39 @@
                 <div>
                     <label class="block text-xs font-semibold text-slate-600 mb-2">測驗模式</label>
                     <div class="grid grid-cols-1 gap-2">
-                        <label class="flex items-center gap-3 p-3 rounded-2xl border border-slate-200 cursor-pointer hover:bg-slate-50">
+                        <label class="flex items-center gap-3 p-3 rounded-2xl border border-slate-200 bg-white cursor-pointer hover:bg-slate-50 transition">
                             <input type="radio" name="quiz-mode" value="choice" checked class="accent-slate-900">
                             <div>
                                 <div class="text-sm font-bold text-slate-900">四選一</div>
                                 <div class="text-[11px] text-slate-500">日翻中／中翻日選擇題</div>
                             </div>
                         </label>
-                        <label class="flex items-center gap-3 p-3 rounded-2xl border border-slate-200 cursor-pointer hover:bg-slate-50">
+                        <label class="flex items-center gap-3 p-3 rounded-2xl border border-slate-200 bg-white cursor-pointer hover:bg-slate-50 transition">
+                            <input type="radio" name="quiz-mode" value="kana" class="accent-slate-900">
+                            <div>
+                                <div class="text-sm font-bold text-slate-900">漢字讀音</div>
+                                <div class="text-[11px] text-slate-500">看漢字選出正確的平假名讀音</div>
+                            </div>
+                        </label>
+                        <label class="flex items-center gap-3 p-3 rounded-2xl border border-slate-200 bg-white cursor-pointer hover:bg-slate-50 transition">
                             <input type="radio" name="quiz-mode" value="flashcard" class="accent-slate-900">
                             <div>
                                 <div class="text-sm font-bold text-slate-900">單字卡</div>
                                 <div class="text-[11px] text-slate-500">翻轉卡片自我評量</div>
                             </div>
                         </label>
-                        <label class="flex items-center gap-3 p-3 rounded-2xl border border-emerald-200 bg-emerald-50/40 cursor-pointer hover:bg-emerald-50">
-                            <input type="radio" name="quiz-mode" value="listening" class="accent-emerald-600">
+                        <label class="flex items-center gap-3 p-3 rounded-2xl border border-slate-200 bg-white cursor-pointer hover:bg-slate-50 transition">
+                            <input type="radio" name="quiz-mode" value="listening" class="accent-slate-900">
                             <div>
-                                <div class="text-sm font-bold text-emerald-900">🎧 聽力測驗</div>
-                                <div class="text-[11px] text-emerald-700">聽日文發音選出正確的中文意思</div>
+                                <div class="text-sm font-bold text-slate-900">🎧 聽力測驗</div>
+                                <div class="text-[11px] text-slate-500">聽日文發音選出正確的中文意思</div>
                             </div>
                         </label>
-                        <label class="flex items-center gap-3 p-3 rounded-2xl border border-sky-200 bg-sky-50/50 cursor-pointer hover:bg-sky-50">
-                            <input type="radio" name="quiz-mode" value="particle" class="accent-sky-600">
+                        <label class="flex items-center gap-3 p-3 rounded-2xl border border-slate-200 bg-white cursor-pointer hover:bg-slate-50 transition">
+                            <input type="radio" name="quiz-mode" value="particle" class="accent-slate-900">
                             <div>
-                                <div class="text-sm font-bold text-sky-900">✨ 助詞填空</div>
-                                <div class="text-[11px] text-sky-700">AI 動態出題＋一句話助詞解析</div>
+                                <div class="text-sm font-bold text-slate-900">✨ 助詞填空</div>
+                                <div class="text-[11px] text-slate-500">AI 動態出題＋一句話助詞解析</div>
                             </div>
                         </label>
                     </div>
@@ -867,6 +874,7 @@
         function createEmptyState() {
             return {
                 decks: [],
+                grammarNotes: [],
                 streak: { count: 0, lastDate: '' },
                 activity: {},
                 friendCodes: [],
@@ -2227,6 +2235,7 @@
                 }
             } catch (e) {}
             if (!Array.isArray(state.decks)) state.decks = [];
+            if (!Array.isArray(state.grammarNotes)) state.grammarNotes = [];
         }
 
         function persistState() {
@@ -2307,11 +2316,14 @@
                             const remote = JSON.parse(data.stateJson);
                             if (Array.isArray(remote.decks)) {
                                 state = { ...createEmptyState(), ...remote };
+                                if (!Array.isArray(state.grammarNotes)) state.grammarNotes = [];
                                 localStorage.setItem(getStorageKey(userId), JSON.stringify(state));
                                 if (!document.getElementById('view-home').classList.contains('hidden')) {
                                     renderHome();
                                 } else if (!document.getElementById('view-deck').classList.contains('hidden')) {
                                     renderWordList();
+                                } else if (!document.getElementById('view-grammar').classList.contains('hidden')) {
+                                    openGrammarLibraryView();
                                 }
                             }
                         } catch (e) {}
@@ -2593,10 +2605,15 @@
             document.getElementById('input-word-meaning').placeholder = isParticle ? '例如：表示動作發生的場所' : (isGrammar ? '例如：N1 是 N2 / 去某地做某事' : '例如：圖書館');
         }
 
-        function openWordModal(wordId = null, presetPos = '', deckIdOverride = null) {
-            if (deckIdOverride) currentDeckId = deckIdOverride;
-            const d = state.decks.find(x => x.id === currentDeckId);
-            const w = (d && wordId) ? d.words.find(x => x.id === wordId) : null;
+        function openWordModal(wordId = null, presetPos = '', deckIdOverride = undefined) {
+            if (deckIdOverride !== undefined) {
+                currentDeckId = deckIdOverride;
+            }
+            const isStandalone = currentDeckId === '__STANDALONE__';
+            const list = isStandalone
+                ? (state.grammarNotes || [])
+                : (state.decks.find(x => x.id === currentDeckId)?.words || []);
+            const w = wordId ? list.find(x => x.id === wordId) : null;
             document.getElementById('modal-word-title').textContent = w ? '編輯' : (presetPos === '句型' ? '新增句型筆記' : (presetPos === '助詞' ? '新增助詞筆記' : '新增日文單字'));
             document.getElementById('input-word-id').value = w ? w.id : '';
             document.getElementById('input-word-jp').value = w ? w.jp : '';
@@ -2653,8 +2670,16 @@
         }
 
         function saveWord() {
-            const d = state.decks.find(x => x.id === currentDeckId);
-            if (!d) return;
+            const isStandalone = currentDeckId === '__STANDALONE__';
+            let targetList = null;
+            if (isStandalone) {
+                if (!Array.isArray(state.grammarNotes)) state.grammarNotes = [];
+                targetList = state.grammarNotes;
+            } else {
+                const d = state.decks.find(x => x.id === currentDeckId);
+                if (!d) return;
+                targetList = d.words;
+            }
             const id = document.getElementById('input-word-id').value;
             const pos = document.getElementById('input-word-pos').value;
             const isParticle = pos === '助詞';
@@ -2678,10 +2703,10 @@
             }
 
             if (id) {
-                const w = d.words.find(x => x.id === id);
+                const w = targetList.find(x => x.id === id);
                 if (w) Object.assign(w, { jp, kana, masu, pos, meaning, example, confuse, formula, examples });
             } else {
-                d.words.unshift({ id: uid(), jp, kana, masu, pos, meaning, example, confuse, formula, examples, starred: false, level: 'new' });
+                targetList.unshift({ id: uid(), jp, kana, masu, pos, meaning, example, confuse, formula, examples, starred: false, level: 'new' });
                 recordDailyActivity('added');
             }
             persistState();
@@ -2695,10 +2720,16 @@
         }
 
         function toggleStarWord(wordId, deckId = currentDeckId) {
-            const d = state.decks.find(x => x.id === deckId);
-            const w = d?.words.find(x => x.id === wordId);
-            if (!w) return;
-            w.starred = !w.starred;
+            if (deckId === '__STANDALONE__') {
+                const w = (state.grammarNotes || []).find(x => x.id === wordId);
+                if (!w) return;
+                w.starred = !w.starred;
+            } else {
+                const d = state.decks.find(x => x.id === deckId);
+                const w = d?.words.find(x => x.id === wordId);
+                if (!w) return;
+                w.starred = !w.starred;
+            }
             persistState();
             if (!document.getElementById('view-grammar').classList.contains('hidden')) {
                 openGrammarLibraryView();
@@ -2707,9 +2738,13 @@
             }
         }
         function deleteWord(wordId, deckId = currentDeckId) {
-            const d = state.decks.find(x => x.id === deckId);
-            if (!d) return;
-            d.words = d.words.filter(x => x.id !== wordId);
+            if (deckId === '__STANDALONE__') {
+                state.grammarNotes = (state.grammarNotes || []).filter(x => x.id !== wordId);
+            } else {
+                const d = state.decks.find(x => x.id === deckId);
+                if (!d) return;
+                d.words = d.words.filter(x => x.id !== wordId);
+            }
             persistState();
             if (!document.getElementById('view-grammar').classList.contains('hidden')) {
                 openGrammarLibraryView();
@@ -2794,7 +2829,9 @@
             openGrammarLibraryView();
         }
         function openGrammarLibraryView() {
-            const allGrammar = getAllWords().filter(w => w.pos === '句型' || w.pos === '助詞');
+            const fromDecks = getAllWords().filter(w => w.pos === '句型' || w.pos === '助詞');
+            const standalone = (state.grammarNotes || []).map(w => ({ ...w, deckId: '__STANDALONE__', deckName: '獨立筆記' }));
+            const allGrammar = [...standalone, ...fromDecks];
             const particles = allGrammar.filter(w => w.pos === '助詞');
             const patterns = allGrammar.filter(w => w.pos === '句型');
 
@@ -2891,12 +2928,7 @@
             showView('grammar');
         }
         function openNewGrammarFromLibrary(posType = '句型') {
-            if (!state.decks.length) {
-                const newDeck = { id: uid(), name: '我的文法與助詞筆記', description: '句型與助詞彙整', words: [] };
-                state.decks.unshift(newDeck);
-                persistState();
-            }
-            openWordModal(null, posType, state.decks[0].id);
+            openWordModal(null, posType, '__STANDALONE__');
         }
 
         function attachPublicLibraryListener() {
@@ -3735,6 +3767,10 @@
                 return;
             }
             pool = pool.filter(w => w.pos !== '句型' && w.pos !== '助詞');
+            if (mode === 'kana') {
+                pool = pool.filter(w => w.kana && w.kana.trim() && w.kana.trim() !== w.jp.trim());
+                if (!pool.length) return showToast('目前範圍沒有「漢字與假名讀音不同」的單字可測驗');
+            }
             if (!pool.length) return showToast('目前範圍沒有可測驗的單字');
             const shuffled = [...pool].sort(() => Math.random() - 0.5).slice(0, count);
             quizState = { mode, items: shuffled, index: 0, score: 0, answered: false, deckId };
@@ -3811,6 +3847,29 @@
                     <div class="grid grid-cols-1 gap-2.5">
                         ${it.options.map(opt => `
                             <button onclick="answerChoice(this, ${opt.meaning === w.meaning})" class="quiz-opt w-full p-3.5 rounded-2xl border border-slate-200 hover:bg-slate-50 text-sm font-medium text-slate-800 transition text-left">${escapeHtml(opt.meaning)}</button>
+                        `).join('')}
+                    </div>
+                    <div id="quiz-next-wrap" class="hidden pt-2 text-right">
+                        <button onclick="nextQuizQuestion()" class="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold">下一題 →</button>
+                    </div>
+                `;
+            } else if (quizState.mode === 'kana') {
+                const w = quizState.items[quizState.index];
+                const all = getAllWords().filter(x => x.id !== w.id && x.kana && x.kana.trim() && x.kana.trim() !== w.kana.trim() && x.pos !== '句型' && x.pos !== '助詞');
+                const distractors = all.sort(() => Math.random() - 0.5).slice(0, 3);
+                const opts = [w, ...distractors].sort(() => Math.random() - 0.5);
+                card.innerHTML = `
+                    <div class="text-center space-y-2">
+                        <span class="px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200/70 text-[11px] font-bold">漢字讀音</span>
+                        <div class="text-4xl font-bold text-slate-900 font-jp pt-3">${escapeHtml(w.jp)}</div>
+                        <div id="kana-reveal" class="hidden pt-2 space-y-1">
+                            <div class="text-sm font-semibold text-slate-700">${escapeHtml(w.meaning)}</div>
+                            <button onclick="speakJp('${escapeHtml(w.kana || w.jp).replace(/'/g, "\\'")}')" class="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-xs text-slate-700 font-bold">🔊 聽正確發音</button>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 gap-2.5">
+                        ${opts.map(opt => `
+                            <button onclick="answerChoice(this, ${opt.id === w.id})" class="quiz-opt w-full p-3.5 rounded-2xl border border-slate-200 hover:bg-slate-50 text-base font-bold font-jp text-slate-800 transition text-center">${escapeHtml(opt.kana)}</button>
                         `).join('')}
                     </div>
                     <div id="quiz-next-wrap" class="hidden pt-2 text-right">
@@ -3922,6 +3981,8 @@
             persistState();
             const revealEl = document.getElementById('listening-reveal');
             if (revealEl) revealEl.classList.remove('hidden');
+            const kanaRevealEl = document.getElementById('kana-reveal');
+            if (kanaRevealEl) kanaRevealEl.classList.remove('hidden');
             document.getElementById('quiz-next-wrap').classList.remove('hidden');
         }
         function answerParticle(btn, selected, answer) {
@@ -4233,7 +4294,7 @@
         function openTranslateModal() {
             const sel = document.getElementById('translate-target-deck');
             sel.innerHTML = state.decks.map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('');
-            if (currentDeckId) sel.value = currentDeckId;
+            if (currentDeckId && currentDeckId !== '__STANDALONE__') sel.value = currentDeckId;
             document.getElementById('translate-result').classList.add('hidden');
             openModal('modal-translate');
         }
@@ -4320,6 +4381,7 @@
                     const data = JSON.parse(reader.result);
                     if (Array.isArray(data.decks)) {
                         state = { ...createEmptyState(), ...data };
+                        if (!Array.isArray(state.grammarNotes)) state.grammarNotes = [];
                     } else if (Array.isArray(data)) {
                         state.decks.unshift({ id: uid(), name: file.name.replace(/\.json$/i, ''), description: '匯入單字本', words: data });
                     }
