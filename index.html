@@ -209,6 +209,9 @@
                     <button onclick="openSharePublicModal()" class="px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-800 text-xs font-bold flex items-center gap-1 transition">
                         <span>🌐 分享至公用</span>
                     </button>
+                    <button onclick="toggleBatchSelectMode()" id="btn-batch-select" class="px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1 transition shadow-sm">
+                        <span>☑️ 批量移動</span>
+                    </button>
                     <button onclick="openQuizSetupModal()" class="px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center gap-1.5 transition shadow-sm">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path>
@@ -249,6 +252,19 @@
                         <option value="learning">學習中</option>
                         <option value="mastered">已精通</option>
                     </select>
+                </div>
+            </div>
+
+            <!-- 批量移動工具列 -->
+            <div id="batch-action-bar" class="hidden bg-sky-50 border border-sky-200 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                    <span id="batch-selected-count" class="text-xs font-bold text-sky-900">已選取 0 項</span>
+                    <button onclick="selectAllFilteredWords()" class="text-[11px] font-bold text-sky-700 hover:underline">全選目前項目</button>
+                    <button onclick="clearBatchSelection()" class="text-[11px] font-bold text-slate-500 hover:underline">清除</button>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="openBatchMoveModal()" class="px-3.5 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold transition shadow-sm">移動選取項目</button>
+                    <button onclick="toggleBatchSelectMode()" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-bold transition">完成</button>
                 </div>
             </div>
 
@@ -505,6 +521,12 @@
             </div>
             <input type="hidden" id="input-word-id">
             <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">所屬單字本</label>
+                <select id="input-word-deck" class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-slate-900">
+                    <option value="__STANDALONE__">無（獨立筆記）</option>
+                </select>
+            </div>
+            <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">詞性分類</label>
                 <select id="input-word-pos" onchange="toggleGrammarFields()" class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-slate-900">
                     <option value="">未指定</option>
@@ -574,6 +596,29 @@
             <div class="flex justify-end gap-2 pt-2">
                 <button onclick="closeModal('modal-word')" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100">取消</button>
                 <button onclick="saveWord()" class="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">儲存</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 彈窗：移動單字至其他單字本（支援單筆與批量） -->
+    <div id="modal-move-word" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
+        <div class="bg-white rounded-3xl w-full max-w-sm p-6 space-y-4 shadow-xl">
+            <div class="flex items-center justify-between">
+                <h3 class="text-lg font-bold text-slate-900">移動至其他單字本</h3>
+                <button onclick="closeModal('modal-move-word')" class="p-1 text-slate-400 hover:text-slate-600">✕</button>
+            </div>
+            <input type="hidden" id="move-word-id">
+            <input type="hidden" id="move-word-source-deck">
+            <div class="text-xs text-slate-500">
+                要移動的項目：<span id="move-word-label" class="font-bold text-slate-900 font-jp"></span>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">選擇目標單字本</label>
+                <select id="move-word-target-deck" class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-slate-900"></select>
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button onclick="closeModal('modal-move-word')" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100">取消</button>
+                <button onclick="confirmMoveWord()" class="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">確認移動</button>
             </div>
         </div>
     </div>
@@ -703,14 +748,14 @@
         </div>
     </div>
 
-    <!-- 彈窗：學習回顧報告 -->
+    <!-- 彈窗：學習回顧報告（含打卡月曆） -->
     <div id="modal-report" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
-        <div class="bg-white rounded-3xl w-full max-w-md p-6 space-y-4 shadow-xl">
+        <div class="bg-white rounded-3xl w-full max-w-md max-h-[90vh] overflow-y-auto p-6 space-y-4 shadow-xl">
             <div class="flex items-center justify-between">
                 <h3 class="text-lg font-bold text-slate-900">學習回顧</h3>
                 <button onclick="closeModal('modal-report')" class="p-1 text-slate-400 hover:text-slate-600">✕</button>
             </div>
-            <div id="report-content" class="space-y-3"></div>
+            <div id="report-content" class="space-y-4"></div>
         </div>
     </div>
 
@@ -876,6 +921,7 @@
                 decks: [],
                 grammarNotes: [],
                 streak: { count: 0, lastDate: '' },
+                checkInDates: [],
                 activity: {},
                 friendCodes: [],
                 sentWordsLog: { date: '', count: 0 },
@@ -903,6 +949,15 @@
         let hasLoadedNudgesOnce = false;
         let hasLoadedGiftsOnce = false;
         let hasLoadedRequestsOnce = false;
+
+        // 學習回顧月曆目前檢視年月
+        let reportCalendarYear = new Date().getFullYear();
+        let reportCalendarMonth = new Date().getMonth(); // 0-11
+
+        // 單字批量移動狀態
+        let batchSelectMode = false;
+        let selectedWordIds = new Set();
+
         const BUILTIN_PUBLIC_DECKS = [
             {
                 id: 'pub_n5_verbs_1', level: 'N5', name: 'N5 (1) 動詞・一類動詞',
@@ -2236,6 +2291,11 @@
             } catch (e) {}
             if (!Array.isArray(state.decks)) state.decks = [];
             if (!Array.isArray(state.grammarNotes)) state.grammarNotes = [];
+            if (!Array.isArray(state.checkInDates)) state.checkInDates = [];
+            // 若舊資料有最後打卡日期但尚未寫入 checkInDates，自動補上
+            if (state.streak?.lastDate && !state.checkInDates.includes(state.streak.lastDate)) {
+                state.checkInDates.push(state.streak.lastDate);
+            }
         }
 
         function persistState() {
@@ -2317,6 +2377,10 @@
                             if (Array.isArray(remote.decks)) {
                                 state = { ...createEmptyState(), ...remote };
                                 if (!Array.isArray(state.grammarNotes)) state.grammarNotes = [];
+                                if (!Array.isArray(state.checkInDates)) state.checkInDates = [];
+                                if (state.streak?.lastDate && !state.checkInDates.includes(state.streak.lastDate)) {
+                                    state.checkInDates.push(state.streak.lastDate);
+                                }
                                 localStorage.setItem(getStorageKey(userId), JSON.stringify(state));
                                 if (!document.getElementById('view-home').classList.contains('hidden')) {
                                     renderHome();
@@ -2440,7 +2504,12 @@
         }
         function dailyCheckIn() {
             const today = todayStr();
+            if (!Array.isArray(state.checkInDates)) state.checkInDates = [];
             if (state.streak.lastDate === today) {
+                if (!state.checkInDates.includes(today)) {
+                    state.checkInDates.push(today);
+                    persistState();
+                }
                 showToast(`今天已經打過卡囉！目前連續 ${state.streak.count} 天`);
                 return;
             }
@@ -2449,29 +2518,108 @@
             const yesterday = y.toISOString().slice(0, 10);
             state.streak.count = state.streak.lastDate === yesterday ? (state.streak.count + 1) : 1;
             state.streak.lastDate = today;
+            if (!state.checkInDates.includes(today)) {
+                state.checkInDates.push(today);
+            }
             updateCheckInUI();
             persistState();
             showToast(`🔥 打卡成功！已連續學習 ${state.streak.count} 天`);
         }
+
+        function changeReportMonth(delta) {
+            reportCalendarMonth += delta;
+            if (reportCalendarMonth < 0) {
+                reportCalendarMonth = 11;
+                reportCalendarYear--;
+            } else if (reportCalendarMonth > 11) {
+                reportCalendarMonth = 0;
+                reportCalendarYear++;
+            }
+            renderReviewReportContent();
+        }
+
         function openReviewReportModal() {
-            const today = state.activity[todayStr()] || { added: 0, reviewed: 0 };
+            const now = new Date();
+            reportCalendarYear = now.getFullYear();
+            reportCalendarMonth = now.getMonth();
+            renderReviewReportContent();
+            openModal('modal-report');
+        }
+
+        function renderReviewReportContent() {
+            const today = todayStr();
+            const todayAct = state.activity[today] || { added: 0, reviewed: 0 };
             const totalWords = state.decks.reduce((sum, d) => sum + (d.words?.length || 0), 0);
+
+            const checkInSet = new Set(Array.isArray(state.checkInDates) ? state.checkInDates : []);
+            if (state.streak?.lastDate) checkInSet.add(state.streak.lastDate);
+
+            const year = reportCalendarYear;
+            const month = reportCalendarMonth;
+            const firstDay = new Date(year, month, 1).getDay(); // 0=Sun
+            const daysInMonth = new Date(year, month + 1, 0).getDate();
+            const monthPrefix = `${year}-${String(month + 1).padStart(2, '0')}`;
+
+            let monthCheckInCount = 0;
+            const cells = [];
+            for (let i = 0; i < firstDay; i++) {
+                cells.push(`<div class="h-9"></div>`);
+            }
+            for (let day = 1; day <= daysInMonth; day++) {
+                const dateStr = `${monthPrefix}-${String(day).padStart(2, '0')}`;
+                const isChecked = checkInSet.has(dateStr);
+                const isToday = dateStr === today;
+                if (isChecked) monthCheckInCount++;
+                cells.push(`
+                    <div class="h-9 flex items-center justify-center">
+                        <div class="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition
+                            ${isChecked ? 'bg-amber-400 text-amber-950 shadow-sm' : (isToday ? 'border-2 border-slate-900 text-slate-900' : 'text-slate-600')}">
+                            ${day}
+                        </div>
+                    </div>
+                `);
+            }
+
+            const weekdays = ['日', '一', '二', '三', '四', '五', '六'];
             document.getElementById('report-content').innerHTML = `
                 <div class="grid grid-cols-2 gap-3">
                     <div class="p-4 rounded-2xl bg-slate-50 text-center">
                         <div class="text-xs text-slate-500">今日新增</div>
-                        <div class="text-2xl font-extrabold text-slate-900 mt-1">${today.added || 0}</div>
+                        <div class="text-2xl font-extrabold text-slate-900 mt-1">${todayAct.added || 0}</div>
                     </div>
                     <div class="p-4 rounded-2xl bg-slate-50 text-center">
                         <div class="text-xs text-slate-500">今日複習</div>
-                        <div class="text-2xl font-extrabold text-slate-900 mt-1">${today.reviewed || 0}</div>
+                        <div class="text-2xl font-extrabold text-slate-900 mt-1">${todayAct.reviewed || 0}</div>
                     </div>
                 </div>
-                <div class="p-4 rounded-2xl bg-amber-50 border border-amber-100 text-xs text-amber-800 font-medium text-center">
+                <div class="p-3.5 rounded-2xl bg-amber-50 border border-amber-100 text-xs text-amber-800 font-medium text-center">
                     連續打卡 ${state.streak?.count || 0} 天・累積收錄 ${totalWords} 張卡片
                 </div>
+
+                <!-- 打卡月曆 -->
+                <div class="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/80 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <button onclick="changeReportMonth(-1)" class="p-1.5 rounded-lg hover:bg-slate-200 text-slate-600 transition" title="上個月">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"></path></svg>
+                        </button>
+                        <div class="text-center">
+                            <div class="text-sm font-bold text-slate-900">${year} 年 ${month + 1} 月</div>
+                            <div class="text-[11px] text-amber-700 font-semibold">本月已打卡 ${monthCheckInCount} 天</div>
+                        </div>
+                        <button onclick="changeReportMonth(1)" class="p-1.5 rounded-lg hover:bg-slate-200 text-slate-600 transition" title="下個月">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"></path></svg>
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-7 gap-1 text-center">
+                        ${weekdays.map(w => `<div class="text-[10px] font-bold text-slate-400 py-1">${w}</div>`).join('')}
+                        ${cells.join('')}
+                    </div>
+                    <div class="flex items-center justify-center gap-4 pt-1 text-[10px] text-slate-500">
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span>已打卡</span>
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full border-2 border-slate-900 inline-block"></span>今日</span>
+                    </div>
+                </div>
             `;
-            openModal('modal-report');
         }
 
         function getAllWords() {
@@ -2578,12 +2726,88 @@
         }
         function openDeck(deckId) {
             currentDeckId = deckId;
+            batchSelectMode = false;
+            selectedWordIds.clear();
             const d = state.decks.find(x => x.id === deckId);
             if (!d) return showView('home');
             document.getElementById('deck-view-title').textContent = d.name;
             document.getElementById('deck-view-desc').textContent = d.description || '點擊右上角新增單字或句型';
             renderWordList();
             showView('deck');
+        }
+
+        function toggleBatchSelectMode() {
+            batchSelectMode = !batchSelectMode;
+            if (!batchSelectMode) selectedWordIds.clear();
+            renderWordList();
+        }
+        function toggleWordSelection(wordId) {
+            if (selectedWordIds.has(wordId)) {
+                selectedWordIds.delete(wordId);
+            } else {
+                selectedWordIds.add(wordId);
+            }
+            updateBatchActionBar();
+        }
+        function getFilteredWordsInCurrentDeck() {
+            const d = state.decks.find(x => x.id === currentDeckId);
+            if (!d) return [];
+            const q = document.getElementById('word-search-input').value.trim().toLowerCase();
+            const posF = document.getElementById('word-filter-pos').value;
+            const statusF = document.getElementById('word-filter-status').value;
+            return (d.words || []).filter(w => {
+                if (posF !== 'all' && w.pos !== posF) return false;
+                if (statusF === 'star' && !w.starred) return false;
+                if (['weak', 'learning', 'mastered'].includes(statusF) && getWordLevel(w) !== statusF) return false;
+                if (q) {
+                    const hay = `${w.jp} ${w.kana || ''} ${w.meaning} ${w.formula || ''} ${w.confuse || ''}`.toLowerCase();
+                    if (!hay.includes(q)) return false;
+                }
+                return true;
+            });
+        }
+        function selectAllFilteredWords() {
+            getFilteredWordsInCurrentDeck().forEach(w => selectedWordIds.add(w.id));
+            renderWordList();
+        }
+        function clearBatchSelection() {
+            selectedWordIds.clear();
+            renderWordList();
+        }
+        function updateBatchActionBar() {
+            const bar = document.getElementById('batch-action-bar');
+            const btn = document.getElementById('btn-batch-select');
+            const countEl = document.getElementById('batch-selected-count');
+            if (bar) bar.classList.toggle('hidden', !batchSelectMode);
+            if (countEl) countEl.textContent = `已選取 ${selectedWordIds.size} 項`;
+            if (btn) {
+                btn.className = batchSelectMode
+                    ? 'px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold flex items-center gap-1 transition shadow-sm'
+                    : 'px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1 transition shadow-sm';
+            }
+        }
+        function openBatchMoveModal() {
+            if (!selectedWordIds.size) return showToast('請先勾選要移動的單字');
+            const srcId = currentDeckId || '__STANDALONE__';
+            document.getElementById('move-word-id').value = '__BATCH__';
+            document.getElementById('move-word-source-deck').value = srcId;
+            document.getElementById('move-word-label').textContent = `已選取 ${selectedWordIds.size} 個項目`;
+
+            const sel = document.getElementById('move-word-target-deck');
+            const options = [];
+            if (srcId !== '__STANDALONE__') {
+                options.push(`<option value="__STANDALONE__">無（獨立筆記）</option>`);
+            }
+            state.decks.forEach(d => {
+                if (d.id !== srcId) {
+                    options.push(`<option value="${d.id}">${escapeHtml(d.name)}</option>`);
+                }
+            });
+            if (!options.length) {
+                return showToast('目前沒有其他單字本可以移動，請先新增單字本');
+            }
+            sel.innerHTML = options.join('');
+            openModal('modal-move-word');
         }
 
         function toggleGrammarFields() {
@@ -2605,15 +2829,26 @@
             document.getElementById('input-word-meaning').placeholder = isParticle ? '例如：表示動作發生的場所' : (isGrammar ? '例如：N1 是 N2 / 去某地做某事' : '例如：圖書館');
         }
 
+        function populateWordDeckSelect(selectedDeckId) {
+            const sel = document.getElementById('input-word-deck');
+            if (!sel) return;
+            sel.innerHTML = `<option value="__STANDALONE__">無（獨立筆記）</option>` +
+                state.decks.map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('');
+            const exists = selectedDeckId === '__STANDALONE__' || state.decks.some(d => d.id === selectedDeckId);
+            sel.value = exists ? selectedDeckId : '__STANDALONE__';
+        }
+
         function openWordModal(wordId = null, presetPos = '', deckIdOverride = undefined) {
             if (deckIdOverride !== undefined) {
                 currentDeckId = deckIdOverride;
             }
-            const isStandalone = currentDeckId === '__STANDALONE__';
+            const sourceDeckId = currentDeckId || '__STANDALONE__';
+            const isStandalone = sourceDeckId === '__STANDALONE__';
             const list = isStandalone
                 ? (state.grammarNotes || [])
-                : (state.decks.find(x => x.id === currentDeckId)?.words || []);
+                : (state.decks.find(x => x.id === sourceDeckId)?.words || []);
             const w = wordId ? list.find(x => x.id === wordId) : null;
+            populateWordDeckSelect(sourceDeckId);
             document.getElementById('modal-word-title').textContent = w ? '編輯' : (presetPos === '句型' ? '新增句型筆記' : (presetPos === '助詞' ? '新增助詞筆記' : '新增日文單字'));
             document.getElementById('input-word-id').value = w ? w.id : '';
             document.getElementById('input-word-jp').value = w ? w.jp : '';
@@ -2669,17 +2904,100 @@
             hint.classList.remove('hidden');
         }
 
-        function saveWord() {
-            const isStandalone = currentDeckId === '__STANDALONE__';
-            let targetList = null;
-            if (isStandalone) {
+        function getListByDeckId(deckId) {
+            if (deckId === '__STANDALONE__') {
                 if (!Array.isArray(state.grammarNotes)) state.grammarNotes = [];
-                targetList = state.grammarNotes;
-            } else {
-                const d = state.decks.find(x => x.id === currentDeckId);
-                if (!d) return;
-                targetList = d.words;
+                return state.grammarNotes;
             }
+            const d = state.decks.find(x => x.id === deckId);
+            return d ? d.words : null;
+        }
+
+        function openMoveWordModal(wordId, sourceDeckId = currentDeckId) {
+            const srcId = sourceDeckId || '__STANDALONE__';
+            const srcList = getListByDeckId(srcId);
+            const w = srcList?.find(x => x.id === wordId);
+            if (!w) return;
+            document.getElementById('move-word-id').value = wordId;
+            document.getElementById('move-word-source-deck').value = srcId;
+            document.getElementById('move-word-label').textContent = w.pos === '句型' ? (w.formula || w.jp) : w.jp;
+
+            const sel = document.getElementById('move-word-target-deck');
+            const options = [];
+            if (srcId !== '__STANDALONE__') {
+                options.push(`<option value="__STANDALONE__">無（獨立筆記）</option>`);
+            }
+            state.decks.forEach(d => {
+                if (d.id !== srcId) {
+                    options.push(`<option value="${d.id}">${escapeHtml(d.name)}</option>`);
+                }
+            });
+            if (!options.length) {
+                return showToast('目前沒有其他單字本可以移動，請先新增單字本');
+            }
+            sel.innerHTML = options.join('');
+            openModal('modal-move-word');
+        }
+
+        function confirmMoveWord() {
+            const wordId = document.getElementById('move-word-id').value;
+            const sourceDeckId = document.getElementById('move-word-source-deck').value || '__STANDALONE__';
+            const targetDeckId = document.getElementById('move-word-target-deck').value;
+            if (!targetDeckId || sourceDeckId === targetDeckId) {
+                closeModal('modal-move-word');
+                return;
+            }
+            const sourceList = getListByDeckId(sourceDeckId);
+            const targetList = getListByDeckId(targetDeckId);
+            if (!sourceList || !targetList) return showToast('找不到目標單字本');
+
+            const targetName = targetDeckId === '__STANDALONE__'
+                ? '獨立筆記'
+                : (state.decks.find(d => d.id === targetDeckId)?.name || '目標單字本');
+
+            if (wordId === '__BATCH__') {
+                const moved = [];
+                for (let i = sourceList.length - 1; i >= 0; i--) {
+                    if (selectedWordIds.has(sourceList[i].id)) {
+                        moved.unshift(sourceList.splice(i, 1)[0]);
+                    }
+                }
+                if (!moved.length) {
+                    closeModal('modal-move-word');
+                    return;
+                }
+                targetList.unshift(...moved);
+                selectedWordIds.clear();
+                batchSelectMode = false;
+                persistState();
+                closeModal('modal-move-word');
+                renderWordList();
+                showToast(`已將 ${moved.length} 個項目移動至「${targetName}」`);
+                return;
+            }
+
+            const idx = sourceList.findIndex(x => x.id === wordId);
+            if (idx === -1) return;
+            const [word] = sourceList.splice(idx, 1);
+            targetList.unshift(word);
+            persistState();
+            closeModal('modal-move-word');
+
+            if (!document.getElementById('view-grammar').classList.contains('hidden')) {
+                openGrammarLibraryView();
+            } else {
+                renderWordList();
+            }
+            showToast(`已將「${word.jp}」移動至「${targetName}」`);
+        }
+
+        function saveWord() {
+            const sourceDeckId = currentDeckId || '__STANDALONE__';
+            const targetDeckId = document.getElementById('input-word-deck').value || '__STANDALONE__';
+            const sourceList = getListByDeckId(sourceDeckId);
+            const targetList = getListByDeckId(targetDeckId);
+            if (!targetList) return showToast('找不到目標單字本');
+
             const id = document.getElementById('input-word-id').value;
             const pos = document.getElementById('input-word-pos').value;
             const isParticle = pos === '助詞';
@@ -2702,9 +3020,17 @@
                 if (!jp || !meaning) return showToast(isParticle ? '請填寫助詞與使用時機' : '請填寫日文單字與中文意思');
             }
 
-            if (id) {
-                const w = targetList.find(x => x.id === id);
-                if (w) Object.assign(w, { jp, kana, masu, pos, meaning, example, confuse, formula, examples });
+            if (id && sourceList) {
+                const idx = sourceList.findIndex(x => x.id === id);
+                if (idx !== -1) {
+                    const updated = { ...sourceList[idx], jp, kana, masu, pos, meaning, example, confuse, formula, examples };
+                    if (sourceDeckId !== targetDeckId) {
+                        sourceList.splice(idx, 1);
+                        targetList.unshift(updated);
+                    } else {
+                        sourceList[idx] = updated;
+                    }
+                }
             } else {
                 targetList.unshift({ id: uid(), jp, kana, masu, pos, meaning, example, confuse, formula, examples, starred: false, level: 'new' });
                 recordDailyActivity('added');
@@ -2769,40 +3095,36 @@
         function renderWordList() {
             const d = state.decks.find(x => x.id === currentDeckId);
             if (!d) return;
-            const q = document.getElementById('word-search-input').value.trim().toLowerCase();
-            const posF = document.getElementById('word-filter-pos').value;
-            const statusF = document.getElementById('word-filter-status').value;
-
-            const filtered = (d.words || []).filter(w => {
-                if (posF !== 'all' && w.pos !== posF) return false;
-                if (statusF === 'star' && !w.starred) return false;
-                if (['weak', 'learning', 'mastered'].includes(statusF) && getWordLevel(w) !== statusF) return false;
-                if (q) {
-                    const hay = `${w.jp} ${w.kana || ''} ${w.meaning} ${w.formula || ''} ${w.confuse || ''}`.toLowerCase();
-                    if (!hay.includes(q)) return false;
-                }
-                return true;
-            });
+            updateBatchActionBar();
+            const filtered = getFilteredWordsInCurrentDeck();
 
             const container = document.getElementById('word-list');
             if (!filtered.length) {
                 container.innerHTML = `<div class="text-center py-10 bg-white rounded-3xl border border-dashed border-slate-200 text-slate-400 text-xs">目前沒有符合條件的單字</div>`;
                 return;
             }
-            container.innerHTML = filtered.map(w => `
-                <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm space-y-2">
+            container.innerHTML = filtered.map(w => {
+                const isSelected = selectedWordIds.has(w.id);
+                return `
+                <div class="bg-white rounded-2xl p-4 border ${batchSelectMode && isSelected ? 'border-sky-500 ring-1 ring-sky-500 bg-sky-50/20' : 'border-slate-200/80'} shadow-sm space-y-2 transition ${batchSelectMode ? 'cursor-pointer' : ''}" ${batchSelectMode ? `onclick="toggleWordSelection('${w.id}'); renderWordList();"` : ''}>
                     <div class="flex items-start justify-between gap-2">
-                        <div class="flex flex-wrap items-center gap-2">
-                            <span class="text-lg font-bold text-slate-900 font-jp">${escapeHtml(w.pos === '句型' ? (w.formula || w.jp) : w.jp)}</span>
-                            ${w.kana ? `<span class="text-xs text-slate-500 font-jp">${escapeHtml(w.kana)}</span>` : ''}
-                            ${w.masu ? `<span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-bold font-jp">ます形：${escapeHtml(w.masu)}</span>` : ''}
-                            <button onclick="speakJp('${escapeHtml(w.kana || w.jp).replace(/'/g, "\\'")}')" title="發音" class="p-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 transition">
-                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg>
-                            </button>
+                        <div class="flex items-start gap-2.5 min-w-0">
+                            ${batchSelectMode ? `<input type="checkbox" ${isSelected ? 'checked' : ''} onclick="event.stopPropagation(); toggleWordSelection('${w.id}'); renderWordList();" class="mt-1.5 w-4 h-4 accent-sky-600 rounded shrink-0">` : ''}
+                            <div class="flex flex-wrap items-center gap-2 min-w-0">
+                                <span class="text-lg font-bold text-slate-900 font-jp">${escapeHtml(w.pos === '句型' ? (w.formula || w.jp) : w.jp)}</span>
+                                ${w.kana ? `<span class="text-xs text-slate-500 font-jp">${escapeHtml(w.kana)}</span>` : ''}
+                                ${w.masu ? `<span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-bold font-jp">ます形：${escapeHtml(w.masu)}</span>` : ''}
+                                <button onclick="event.stopPropagation(); speakJp('${escapeHtml(w.kana || w.jp).replace(/'/g, "\\'")}')" title="發音" class="p-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 transition">
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg>
+                                </button>
+                            </div>
                         </div>
-                        <div class="flex items-center gap-1 shrink-0">
+                        <div class="flex items-center gap-1 shrink-0" onclick="event.stopPropagation()">
                             <button onclick="toggleStarWord('${w.id}')" title="收藏" class="p-1.5 rounded-lg ${w.starred ? 'text-amber-400' : 'text-slate-300 hover:text-amber-400'} transition">
                                 <svg class="w-4 h-4" fill="${w.starred ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"></path></svg>
+                            </button>
+                            <button onclick="openMoveWordModal('${w.id}', '${currentDeckId}')" title="移動至其他單字本" class="p-1.5 rounded-lg text-slate-400 hover:text-sky-600 hover:bg-sky-50 transition">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path></svg>
                             </button>
                             <button onclick="openWordModal('${w.id}')" title="編輯" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
@@ -2821,7 +3143,8 @@
                     ${w.confuse ? `<div class="text-[11px] px-2.5 py-1.5 rounded-xl bg-amber-50 text-amber-900 border border-amber-200/70"><span class="font-bold">💡 易混淆：</span>${escapeHtml(w.confuse)}</div>` : ''}
                     ${Array.isArray(w.examples) && w.examples.length ? `<div class="space-y-1 pt-1 border-t border-slate-100">${w.examples.map(ex => `<div class="text-xs text-slate-600 font-jp leading-relaxed">・${escapeHtml(ex)}</div>`).join('')}</div>` : ''}
                 </div>
-            `).join('');
+            `;
+            }).join('');
         }
 
         function toggleParticleGroup(key) {
@@ -2879,6 +3202,9 @@
                                                     <span class="text-[10px] text-slate-400">${escapeHtml(w.deckName)}</span>
                                                 </div>
                                                 <div class="flex items-center gap-1 shrink-0">
+                                                    <button onclick="openMoveWordModal('${w.id}', '${w.deckId}')" title="移動至其他單字本" class="p-1 rounded-lg text-slate-400 hover:text-sky-600 hover:bg-white transition">
+                                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path></svg>
+                                                    </button>
                                                     <button onclick="openWordModal('${w.id}', '助詞', '${w.deckId}')" title="編輯" class="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-white transition">
                                                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
                                                     </button>
@@ -2910,6 +3236,9 @@
                             </div>
                             <div class="flex items-center gap-1 shrink-0">
                                 <span class="text-[10px] text-slate-400 mr-1">${escapeHtml(w.deckName)}</span>
+                                <button onclick="openMoveWordModal('${w.id}', '${w.deckId}')" title="移動至其他單字本" class="p-1.5 rounded-lg text-slate-400 hover:text-sky-600 hover:bg-sky-50 transition">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path></svg>
+                                </button>
                                 <button onclick="openWordModal('${w.id}', '句型', '${w.deckId}')" title="編輯" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
                                 </button>
@@ -4382,6 +4711,7 @@
                     if (Array.isArray(data.decks)) {
                         state = { ...createEmptyState(), ...data };
                         if (!Array.isArray(state.grammarNotes)) state.grammarNotes = [];
+                        if (!Array.isArray(state.checkInDates)) state.checkInDates = [];
                     } else if (Array.isArray(data)) {
                         state.decks.unshift({ id: uid(), name: file.name.replace(/\.json$/i, ''), description: '匯入單字本', words: data });
                     }
@@ -4412,9 +4742,11 @@
         }
 
         Object.assign(window, {
-            showView, openModal, closeModal, dailyCheckIn, openReviewReportModal,
+            showView, openModal, closeModal, dailyCheckIn, openReviewReportModal, changeReportMonth,
             openDeckModal, saveDeck, deleteDeck, openDeck,
             openWordModal, saveWord, toggleStarWord, deleteWord, toggleGrammarFields, checkDuplicateWord,
+            openMoveWordModal, confirmMoveWord,
+            toggleBatchSelectMode, toggleWordSelection, selectAllFilteredWords, clearBatchSelection, openBatchMoveModal,
             renderWordList, openGrammarLibraryView, openNewGrammarFromLibrary, toggleParticleGroup,
             openPublicLibraryView, setPublicLevelFilter, openPublicDeckPreview, importPublicDeck, unsharePublicDeck,
             openSharePublicModal, confirmShareDeckToPublic,
