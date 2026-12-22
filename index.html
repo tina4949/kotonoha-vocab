@@ -758,8 +758,11 @@
                         <input type="file" accept="application/pdf,image/*" class="hidden" onchange="handleAiImportFileSelect(event)">
                     </label>
                     <div class="flex items-center gap-2">
-                        <select id="ai-import-target-deck" class="flex-1 px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white focus:outline-none"></select>
+                        <select id="ai-import-target-deck" onchange="toggleAiImportNewDeckInput()" class="flex-1 px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white focus:outline-none"></select>
                         <button onclick="runAiImportParse()" id="btn-ai-import-parse" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold whitespace-nowrap">✨ 開始辨識</button>
+                    </div>
+                    <div id="ai-import-new-deck-wrap" class="hidden">
+                        <input type="text" id="ai-import-new-deck-name" placeholder="請輸入新單字本名稱，例如：大家的日本語L6" class="w-full px-3.5 py-2 border border-sky-300 bg-sky-50/40 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-sky-500">
                     </div>
                 </div>
                 <div id="ai-import-status" class="hidden text-center text-xs text-slate-500 py-4"></div>
@@ -4018,13 +4021,18 @@
         let aiImportParsedWords = [];
 
         function openAiImportModal() {
-            if (!state.decks.length) {
-                state.decks.unshift({ id: uid(), name: 'AI 匯入單字', description: '由 PDF 或照片辨識匯入', words: [] });
-                persistState();
-            }
             const sel = document.getElementById('ai-import-target-deck');
-            sel.innerHTML = state.decks.map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('');
-            if (currentDeckId) sel.value = currentDeckId;
+            const newOption = `<option value="__NEW__">＋ 建立新單字本...</option>`;
+            sel.innerHTML = newOption + state.decks.map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('');
+            if (currentDeckId && state.decks.some(d => d.id === currentDeckId)) {
+                sel.value = currentDeckId;
+            } else if (state.decks.length) {
+                sel.value = state.decks[0].id;
+            } else {
+                sel.value = '__NEW__';
+            }
+            document.getElementById('ai-import-new-deck-name').value = '';
+            toggleAiImportNewDeckInput();
             aiImportFile = null;
             aiImportParsedWords = [];
             document.getElementById('ai-import-filename').textContent = '尚未選擇檔案';
@@ -4032,6 +4040,13 @@
             document.getElementById('ai-import-preview').classList.add('hidden');
             document.getElementById('btn-ai-import-confirm').classList.add('hidden');
             openModal('modal-ai-import');
+        }
+
+        function toggleAiImportNewDeckInput() {
+            const sel = document.getElementById('ai-import-target-deck');
+            const wrap = document.getElementById('ai-import-new-deck-wrap');
+            if (!sel || !wrap) return;
+            wrap.classList.toggle('hidden', sel.value !== '__NEW__');
         }
 
         function handleAiImportFileSelect(event) {
@@ -4122,10 +4137,23 @@
 
         function confirmAiImportWords() {
             const targetId = document.getElementById('ai-import-target-deck').value;
-            const d = state.decks.find(x => x.id === targetId);
-            if (!d) return;
             const toAdd = aiImportParsedWords.filter(w => w.checked && w.jp && w.meaning);
             if (!toAdd.length) return showToast('請至少勾選 1 個單字');
+
+            let d = null;
+            if (targetId === '__NEW__') {
+                const newName = document.getElementById('ai-import-new-deck-name').value.trim();
+                if (!newName) {
+                    document.getElementById('ai-import-new-deck-name').focus();
+                    return showToast('請輸入新單字本名稱');
+                }
+                d = { id: uid(), name: newName, description: '由 PDF 或照片辨識匯入', words: [] };
+                state.decks.unshift(d);
+            } else {
+                d = state.decks.find(x => x.id === targetId);
+                if (!d) return showToast('找不到目標單字本');
+            }
+
             toAdd.forEach(w => {
                 d.words.unshift({
                     id: uid(),
@@ -4328,7 +4356,7 @@
             renderWordList, openGrammarLibraryView, openNewGrammarFromLibrary, toggleParticleGroup,
             openPublicLibraryView, setPublicLevelFilter, openPublicDeckPreview, importPublicDeck, unsharePublicDeck,
             openSharePublicModal, confirmShareDeckToPublic,
-            openAiImportModal, handleAiImportFileSelect, runAiImportParse, toggleAllAiImportChecks, confirmAiImportWords,
+            openAiImportModal, toggleAiImportNewDeckInput, handleAiImportFileSelect, runAiImportParse, toggleAllAiImportChecks, confirmAiImportWords,
             openFriendsView, copyMyFriendCode, addFriendByCode, removeFriend, acceptFriendRequest, rejectFriendRequest,
             openNudgeModal, setNudgePreset, confirmSendNudge, dismissNudge, clearAllNudges, requestNotificationPermission,
             openSendWordsModal, renderSendWordsPicker, toggleGiftWordSelection, confirmSendWordsToFriend, startWordGiftChallenge, dismissWordGift,
