@@ -729,18 +729,6 @@
                 <input type="password" id="input-gemini-key" placeholder="AIza..." class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-slate-900">
                 <p class="text-[11px] text-slate-500">僅儲存在您的裝置與帳號設定中，用於 AI 智慧填寫、翻譯拆解與助詞填空。</p>
             </div>
-            <div class="p-4 rounded-2xl bg-sky-50/70 border border-sky-200/80 space-y-2">
-                <div class="flex items-center justify-between gap-2">
-                    <div>
-                        <div class="text-xs font-bold text-sky-900">✨ AI 擬真日文發音（Gemini TTS）</div>
-                        <div class="text-[11px] text-sky-700 mt-0.5">開啟後將使用 Gemini 生成接近真人的日文語調（需先填寫 API Key，發音會快取於本機）</div>
-                    </div>
-                    <label class="relative inline-flex items-center cursor-pointer shrink-0">
-                        <input type="checkbox" id="input-ai-tts" class="sr-only peer">
-                        <div class="w-10 h-5 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:bg-sky-600 after:content-[''] after:absolute after:top-0.5 after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></div>
-                    </label>
-                </div>
-            </div>
             <div class="flex justify-end gap-2">
                 <button onclick="closeModal('modal-settings')" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100">取消</button>
                 <button onclick="saveSettings()" class="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">儲存設定</button>
@@ -2094,9 +2082,6 @@
         function getGeminiKey() {
             return localStorage.getItem('gemini_api_key') || '';
         }
-        function isAiTtsEnabled() {
-            return localStorage.getItem('ika_ai_tts') === '1' && !!getGeminiKey();
-        }
         function requireGeminiKey() {
             const key = getGeminiKey();
             if (!key) {
@@ -2106,109 +2091,13 @@
             }
             return key;
         }
-        // 本機快取 Gemini 生成的語音（避免重複呼叫消耗額度）
-        const aiTtsCache = new Map();
-        let activeAudio = null;
-
         // Gemini 模型清單（優先使用最新穩定模型，若回傳 404 或失敗則自動 fallback）
         const GEMINI_TEXT_MODELS = ['gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview', 'gemini-2.5-flash'];
-        const GEMINI_TTS_MODELS = ['gemini-2.5-flash-preview-tts', 'gemini-3.flash-preview'];
-
-        async function speakWithGeminiTts(text, key) {
-            if (activeAudio) {
-                activeAudio.pause();
-                activeAudio = null;
-            }
-            if (aiTtsCache.has(text)) {
-                const audio = new Audio(aiTtsCache.get(text));
-                activeAudio = audio;
-                await audio.play();
-                return true;
-            }
-            let data = null;
-            let lastErr = null;
-            for (const model of GEMINI_TTS_MODELS) {
-                try {
-                    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`;
-                    const res = await fetch(url, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            contents: [{ parts: [{ text: `請用自然、道地的日本母語者語調朗讀以下日文，不要加任何額外說明：\n${text}` }] }],
-                            generationConfig: {
-                                responseModalities: ['AUDIO'],
-                                speechConfig: {
-                                    voiceConfig: {
-                                        prebuiltVoiceConfig: { voiceName: 'Kore' }
-                                    }
-                                }
-                            }
-                        })
-                    });
-                    if (!res.ok) {
-                        lastErr = new Error(`HTTP ${res.status}`);
-                        if (res.status === 404 || res.status === 400 || res.status === 429) continue;
-                        throw lastErr;
-                    }
-                    data = await res.json();
-                    if (data.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data) break;
-                } catch (err) {
-                    lastErr = err;
-                }
-            }
-            if (!data) throw lastErr || new Error('TTS 模型呼叫失敗');
-            const part = data.candidates?.[0]?.content?.parts?.[0];
-            const b64 = part?.inlineData?.data;
-            const mime = part?.inlineData?.mimeType || 'audio/wav';
-            if (!b64) throw new Error('無音訊資料');
-
-            let srcUrl = '';
-            // Gemini TTS 常回傳 audio/L16;codec=pcm;rate=24000，需加上 WAV 標頭才能在瀏覽器播放
-            if (/pcm|L16/i.test(mime)) {
-                const rateMatch = mime.match(/rate=(\d+)/);
-                const sampleRate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
-                const pcmBytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
-                const wavBuffer = new ArrayBuffer(44 + pcmBytes.length);
-                const view = new DataView(wavBuffer);
-                const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
-                writeStr(0, 'RIFF');
-                view.setUint32(4, 36 + pcmBytes.length, true);
-                writeStr(8, 'WAVE');
-                writeStr(12, 'fmt ');
-                view.setUint32(16, 16, true);
-                view.setUint16(20, 1, true);
-                view.setUint16(22, 1, true);
-                view.setUint32(24, sampleRate, true);
-                view.setUint32(28, sampleRate * 2, true);
-                view.setUint16(32, 2, true);
-                view.setUint16(34, 16, true);
-                writeStr(36, 'data');
-                view.setUint32(40, pcmBytes.length, true);
-                new Uint8Array(wavBuffer, 44).set(pcmBytes);
-                srcUrl = URL.createObjectURL(new Blob([wavBuffer], { type: 'audio/wav' }));
-            } else {
-                srcUrl = `data:${mime};base64,${b64}`;
-            }
-
-            aiTtsCache.set(text, srcUrl);
-            const audio = new Audio(srcUrl);
-            activeAudio = audio;
-            await audio.play();
-            return true;
-        }
 
         function speakJp(text) {
             if (!text) return;
             const cleanText = String(text).trim();
             if (!cleanText) return;
-
-            // 若開啟 AI 擬真發音且已有 API Key，優先使用 Gemini TTS（失敗時自動退回系統語音）
-            if (isAiTtsEnabled()) {
-                speakWithGeminiTts(cleanText, getGeminiKey()).catch(() => {
-                    speakJpFallback(cleanText);
-                });
-                return;
-            }
             speakJpFallback(cleanText);
         }
 
@@ -4865,15 +4754,11 @@
 
         function openSettingsModal() {
             document.getElementById('input-gemini-key').value = getGeminiKey();
-            const ttsToggle = document.getElementById('input-ai-tts');
-            if (ttsToggle) ttsToggle.checked = localStorage.getItem('ika_ai_tts') === '1';
             openModal('modal-settings');
         }
         function saveSettings() {
             const key = document.getElementById('input-gemini-key').value.trim();
             localStorage.setItem('gemini_api_key', key);
-            const ttsToggle = document.getElementById('input-ai-tts');
-            if (ttsToggle) localStorage.setItem('ika_ai_tts', ttsToggle.checked ? '1' : '0');
             closeModal('modal-settings');
             showToast('設定已儲存');
         }
