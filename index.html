@@ -2019,12 +2019,68 @@
             return key;
         }
         function speakJp(text) {
-            if (!('speechSynthesis' in window) || !text) return;
-            window.speechSynthesis.cancel();
-            const u = new SpeechSynthesisUtterance(text);
-            u.lang = 'ja-JP';
-            u.rate = 0.9;
-            window.speechSynthesis.speak(u);
+            if (!('speechSynthesis' in window) || !text) {
+                showToast('目前裝置不支援語音發音功能');
+                return;
+            }
+            const cleanText = String(text).trim();
+            if (!cleanText) return;
+
+            try {
+                const synth = window.speechSynthesis;
+
+                // iOS Safari 修正：先取消並解除可能卡住的暫停狀態
+                if (synth.speaking || synth.pending) {
+                    synth.cancel();
+                }
+                if (synth.paused) {
+                    synth.resume();
+                }
+
+                const play = () => {
+                    const u = new SpeechSynthesisUtterance(cleanText);
+                    u.lang = 'ja-JP';
+                    u.rate = 0.9;
+                    u.volume = 1;
+                    u.pitch = 1;
+
+                    // 主動尋找 iOS / 系統的日文語音物件（iOS 有時單設 lang 不會發音）
+                    const voices = synth.getVoices ? synth.getVoices() : [];
+                    if (voices.length) {
+                        const jaVoice =
+                            voices.find(v => v.lang === 'ja-JP' && /kyoko|otoya|siri|hattori|o-ren/i.test(v.name)) ||
+                            voices.find(v => v.lang === 'ja-JP' || v.lang === 'ja_JP') ||
+                            voices.find(v => /^ja\b/i.test(v.lang));
+                        if (jaVoice) u.voice = jaVoice;
+                    }
+
+                    // 保留全域參考避免 iOS Safari 過早垃圾回收 (GC) 中斷發音
+                    window._currentUtterance = u;
+                    u.onend = () => { window._currentUtterance = null; };
+                    u.onerror = () => { window._currentUtterance = null; };
+
+                    synth.speak(u);
+                    if (synth.paused) synth.resume();
+                };
+
+                // 若 iOS 尚未載入語音清單，等待 onvoiceschanged（並以 timeout 保底直接播放）
+                const existingVoices = synth.getVoices ? synth.getVoices() : [];
+                if (!existingVoices.length && 'onvoiceschanged' in synth) {
+                    let triggered = false;
+                    const runOnce = () => {
+                        if (triggered) return;
+                        triggered = true;
+                        play();
+                    };
+                    synth.addEventListener('voiceschanged', runOnce, { once: true });
+                    setTimeout(runOnce, 120);
+                } else {
+                    // 取消後微幅延遲，避免 iOS 上 cancel() 緊接 speak() 被忽略
+                    setTimeout(play, 40);
+                }
+            } catch (e) {
+                showToast('發音失敗，請確認裝置未開啟靜音模式');
+            }
         }
 
         function getStorageKey(uidStr = null) {
@@ -2688,15 +2744,16 @@
                             </div>
                             <div class="flex items-center gap-1 shrink-0">
                                 <span class="text-[10px] text-slate-400 mr-1">${escapeHtml(w.deckName)}</span>
-                                <button onclick="openWordModal('${w.id}', '句型', '${w.deckId}')" title="編輯" class="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">
-                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+                                <button onclick="openWordModal('${w.id}', '句型', '${w.deckId}')" title="編輯" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
                                 </button>
-                                <button onclick="deleteWord('${w.id}', '${w.deckId}')" title="刪除" class="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
-                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                <button onclick="deleteWord('${w.id}', '${w.deckId}')" title="刪除" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
                                 </button>
                             </div>
                         </div>
-                        ${Array.isArray(w.examples) && w.examples.length ? `<div class="space-y-0.5 pt-1">${w.examples.map(ex => `<div class="text-[11px] text-slate-600 font-jp">・${escapeHtml(ex)}</div>`).join('')}</div>` : (w.example ? `<div class="text-[11px] text-slate-600 font-jp">・${escapeHtml(w.example)}</div>` : '')}
+                        <div class="text-sm text-slate-700 font-medium">${escapeHtml(w.meaning)}</div>
+                        ${Array.isArray(w.examples) && w.examples.length ? `<div class="space-y-1 pt-1">${w.examples.map(ex => `<div class="text-xs text-slate-600 font-jp">・${escapeHtml(ex)}</div>`).join('')}</div>` : ''}
                     </div>
                 `).join('');
             }
@@ -2704,134 +2761,148 @@
             container.innerHTML = html;
             showView('grammar');
         }
-
-        function openNewGrammarFromLibrary(presetPos) {
+        function openNewGrammarFromLibrary(posType = '句型') {
             if (!state.decks.length) {
-                state.decks.push({ id: uid(), name: '我的文法筆記', description: '句型與助詞彙整', words: [] });
+                const newDeck = { id: uid(), name: '我的文法與助詞筆記', description: '句型與助詞彙整', words: [] };
+                state.decks.unshift(newDeck);
                 persistState();
             }
-            currentDeckId = state.decks[0].id;
-            openWordModal(null, presetPos);
+            openWordModal(null, posType, state.decks[0].id);
         }
 
-        function getAllPublicCategories() {
-            const set = new Set();
-            [...BUILTIN_PUBLIC_DECKS, ...cloudPublicDecks].forEach(d => {
-                if (d.level && d.level.trim()) set.add(d.level.trim());
+        function attachPublicLibraryListener() {
+            if (!fbDb || unsubscribePublic) return;
+            try {
+                unsubscribePublic = onSnapshot(collection(fbDb, 'public_decks'), (snap) => {
+                    cloudPublicDecks = [];
+                    snap.forEach(docSnap => {
+                        const data = docSnap.data();
+                        if (data && data.name && Array.isArray(data.words)) {
+                            cloudPublicDecks.push({ id: docSnap.id, ...data, isCloud: true });
+                        }
+                    });
+                    if (!document.getElementById('view-public').classList.contains('hidden')) {
+                        renderPublicLibrary();
+                    }
+                }, () => {});
+            } catch (e) {}
+        }
+
+        function getCombinedPublicDecks() {
+            return [...BUILTIN_PUBLIC_DECKS, ...cloudPublicDecks];
+        }
+
+        function getAllPublicLevels() {
+            const defaults = ['N5', 'N4', 'N3', 'N2', 'N1', '生活會話'];
+            const set = new Set(defaults);
+            getCombinedPublicDecks().forEach(d => {
+                if (d.level && String(d.level).trim()) set.add(String(d.level).trim());
             });
             return Array.from(set);
         }
 
-        function renderPublicLevelFilters() {
-            const el = document.getElementById('public-level-filters');
-            if (!el) return;
-            const cats = ['ALL', ...getAllPublicCategories()];
-            if (!cats.includes(publicLevelFilter)) publicLevelFilter = 'ALL';
-            el.innerHTML = cats.map(lvl => {
-                const active = lvl === publicLevelFilter;
-                const label = lvl === 'ALL' ? '全部' : lvl;
-                return `<button onclick="filterPublicLevel('${escapeHtml(lvl).replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition ${active ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'}">${escapeHtml(label)}</button>`;
-            }).join('');
-        }
-
         function openPublicLibraryView() {
+            attachPublicLibraryListener();
             renderPublicLibrary();
             showView('public');
         }
-        function filterPublicLevel(lvl) {
-            publicLevelFilter = lvl;
+
+        function setPublicLevelFilter(level) {
+            publicLevelFilter = level;
             renderPublicLibrary();
         }
+
         function renderPublicLibrary() {
-            renderPublicLevelFilters();
-            const allPublic = [...cloudPublicDecks, ...BUILTIN_PUBLIC_DECKS];
-            const filtered = publicLevelFilter === 'ALL'
-                ? allPublic
-                : allPublic.filter(d => (d.level || '通用') === publicLevelFilter);
+            const allDecks = getCombinedPublicDecks();
+            const levels = getAllPublicLevels();
+
+            const filterBox = document.getElementById('public-level-filters');
+            if (filterBox) {
+                const allBtnCls = publicLevelFilter === 'ALL'
+                    ? 'bg-slate-900 text-white'
+                    : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50';
+                let fHtml = `<button onclick="setPublicLevelFilter('ALL')" class="px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition ${allBtnCls}">全部</button>`;
+                levels.forEach(lv => {
+                    const cls = publicLevelFilter === lv
+                        ? 'bg-slate-900 text-white'
+                        : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50';
+                    fHtml += `<button onclick="setPublicLevelFilter('${escapeHtml(lv).replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition ${cls}">${escapeHtml(lv)}</button>`;
+                });
+                filterBox.innerHTML = fHtml;
+            }
+
+            const filtered = allDecks.filter(d => publicLevelFilter === 'ALL' || d.level === publicLevelFilter);
             const container = document.getElementById('public-library-list');
             if (!filtered.length) {
-                container.innerHTML = `<div class="col-span-full text-center py-12 bg-white rounded-3xl border border-dashed border-slate-300 text-slate-400 text-xs">此分類目前尚無公用單字庫</div>`;
+                container.innerHTML = `<div class="col-span-full text-center py-12 bg-white rounded-3xl border border-dashed border-slate-300 text-slate-400 text-xs">這個分類目前還沒有單字本喔，快從你的單字本分享一本吧！</div>`;
                 return;
             }
             container.innerHTML = filtered.map(d => {
-                const wc = (d.words || []).length;
-                const preview = (d.words || []).slice(0, 4).map(w => escapeHtml(w.jp)).join('、');
-                const isOwner = Boolean(currentUser && !currentUser.isAnonymous && d.authorUid && d.authorUid === currentUser.uid);
+                const canUnshare = !!(d.isCloud && currentUser && !currentUser.isAnonymous && d.authorUid === currentUser.uid);
                 return `
-                    <div onclick="previewPublicDeck('${escapeHtml(d.id)}')" class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm hover:shadow-md hover:border-slate-300 transition cursor-pointer flex flex-col justify-between gap-4">
+                    <div onclick="openPublicDeckPreview('${d.id}')" class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm hover:shadow-md hover:border-emerald-300 transition flex flex-col justify-between gap-4 cursor-pointer">
                         <div class="space-y-1.5">
                             <div class="flex items-center justify-between gap-2">
-                                <span class="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70 text-[11px] font-bold">${escapeHtml(d.level || '通用')}</span>
-                                <div class="flex items-center gap-2" onclick="event.stopPropagation()">
-                                    <span class="text-[11px] text-slate-400">分享者：${escapeHtml(d.author || '匿名')}</span>
-                                    ${isOwner ? `<button onclick="unsharePublicDeck('${escapeHtml(d.id)}')" title="取消分享並改回私人" class="px-2 py-0.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/70 text-[10px] font-bold transition">取消分享</button>` : ''}
+                                <div class="flex items-center gap-1.5">
+                                    <span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70 text-[10px] font-bold">${escapeHtml(d.level || 'N5')}</span>
+                                    ${canUnshare ? `<span class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200/70 text-[10px] font-bold">我的分享</span>` : ''}
                                 </div>
+                                <span class="text-[11px] text-slate-400 truncate max-w-[120px]">${escapeHtml(d.author || '社群分享')}</span>
                             </div>
-                            <h3 class="font-bold text-slate-900 text-base">${escapeHtml(d.name)}</h3>
-                            <p class="text-xs text-slate-500">${escapeHtml(d.description || '')}</p>
-                            <div class="text-[11px] text-slate-600 bg-slate-50 rounded-xl px-3 py-2 font-jp truncate">
-                                ${preview}${wc > 4 ? `… 等 ${wc} 字` : ''}
-                            </div>
+                            <h3 class="font-bold text-slate-900">${escapeHtml(d.name)}</h3>
+                            <p class="text-xs text-slate-500 leading-relaxed line-clamp-2">${escapeHtml(d.description || '無備註描述')}</p>
                         </div>
-                        <div class="grid grid-cols-2 gap-2" onclick="event.stopPropagation()">
-                            <button onclick="previewPublicDeck('${escapeHtml(d.id)}')" class="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
-                                查看單字 (${wc})
-                            </button>
-                            <button onclick="importPublicDeck('${escapeHtml(d.id)}')" class="py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition">
-                                ＋ 加入
-                            </button>
+                        <div class="flex items-center justify-between pt-2 border-t border-slate-100 gap-2">
+                            <span class="text-xs font-semibold text-slate-500">共 ${d.words.length} 個單字・點擊預覽</span>
+                            <div class="flex items-center gap-1.5" onclick="event.stopPropagation()">
+                                ${canUnshare ? `<button onclick="unsharePublicDeck('${d.id}')" title="取消分享" class="px-2.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-bold transition">取消分享</button>` : ''}
+                                <button onclick="importPublicDeck('${d.id}')" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition whitespace-nowrap">＋ 加入</button>
+                            </div>
                         </div>
                     </div>
                 `;
             }).join('');
         }
 
-        function previewPublicDeck(pubId) {
-            const allPublic = [...cloudPublicDecks, ...BUILTIN_PUBLIC_DECKS];
-            const pub = allPublic.find(d => d.id === pubId);
-            if (!pub) return showToast('找不到此公用單字庫');
-
-            document.getElementById('pub-preview-level').textContent = pub.level || '通用';
-            document.getElementById('pub-preview-author').textContent = `分享者：${pub.author || '匿名'}`;
+        function openPublicDeckPreview(pubId) {
+            const pub = getCombinedPublicDecks().find(x => x.id === pubId);
+            if (!pub) return;
+            document.getElementById('pub-preview-level').textContent = pub.level || 'N5';
+            document.getElementById('pub-preview-author').textContent = pub.author || '社群分享';
             document.getElementById('pub-preview-title').textContent = pub.name;
-            document.getElementById('pub-preview-desc').textContent = pub.description || '';
+            document.getElementById('pub-preview-desc').textContent = `${pub.description || '無備註描述'}（共 ${pub.words.length} 個單字）`;
 
-            const words = pub.words || [];
-            document.getElementById('pub-preview-words').innerHTML = words.length
-                ? words.map(w => `
-                    <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-1">
-                        <div class="flex items-center justify-between gap-2">
-                            <div class="flex flex-wrap items-center gap-2">
-                                <span class="text-base font-bold text-slate-900 font-jp">${escapeHtml(w.jp)}</span>
-                                ${w.kana ? `<span class="text-xs text-slate-500 font-jp">${escapeHtml(w.kana)}</span>` : ''}
-                                ${w.masu ? `<span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-bold font-jp">ます形：${escapeHtml(w.masu)}</span>` : ''}
-                                ${w.pos ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${posBadgeClass(w.pos)}">${escapeHtml(w.pos)}</span>` : ''}
-                            </div>
-                            <button onclick="speakJp('${escapeHtml(w.jp).replace(/'/g, "\\'")}')" title="發音" class="p-1.5 rounded-full bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 shrink-0">
-                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg>
-                            </button>
+            const wordsEl = document.getElementById('pub-preview-words');
+            wordsEl.innerHTML = pub.words.map((w, idx) => `
+                <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200/70 flex items-start justify-between gap-2">
+                    <div class="min-w-0 space-y-0.5">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="text-[10px] font-bold text-slate-400">#${idx + 1}</span>
+                            <span class="font-bold text-slate-900 font-jp">${escapeHtml(w.jp)}</span>
+                            ${w.kana && w.kana !== w.jp ? `<span class="text-xs text-slate-500 font-jp">${escapeHtml(w.kana)}</span>` : ''}
+                            ${w.pos ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold ${posBadgeClass(w.pos)}">${escapeHtml(w.pos)}</span>` : ''}
                         </div>
-                        <div class="text-sm font-medium text-slate-800">${escapeHtml(w.meaning || '')}</div>
-                        ${w.example ? `<div class="text-xs text-slate-500 font-jp leading-relaxed">${escapeHtml(w.example)}</div>` : ''}
+                        <div class="text-xs text-slate-700">${escapeHtml(w.meaning)}</div>
+                        ${w.masu ? `<div class="text-[11px] text-indigo-700 font-jp">ます形：${escapeHtml(w.masu)}</div>` : ''}
+                        ${w.example ? `<div class="text-[11px] text-slate-500 font-jp">${escapeHtml(w.example)}</div>` : ''}
                     </div>
-                `).join('')
-                : `<div class="text-center py-8 text-xs text-slate-400">此單字庫目前沒有單字</div>`;
+                    <button onclick="speakJp('${escapeHtml(w.jp).replace(/'/g, "\\'")}')" title="發音" class="p-1.5 rounded-full bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 shrink-0">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg>
+                    </button>
+                </div>
+            `).join('');
 
             const importBtn = document.getElementById('pub-preview-import-btn');
-            importBtn.textContent = `＋ 加入我的單字本 (${words.length} 字)`;
             importBtn.onclick = () => {
-                importPublicDeck(pubId);
+                importPublicDeck(pub.id);
                 closeModal('modal-public-preview');
             };
 
             const unshareBtn = document.getElementById('pub-preview-unshare-btn');
-            const isOwner = Boolean(currentUser && !currentUser.isAnonymous && pub.authorUid && pub.authorUid === currentUser.uid);
-            if (isOwner) {
+            const canUnshare = !!(pub.isCloud && currentUser && !currentUser.isAnonymous && pub.authorUid === currentUser.uid);
+            if (canUnshare) {
                 unshareBtn.classList.remove('hidden');
-                unshareBtn.onclick = async () => {
-                    await unsharePublicDeck(pubId);
-                    closeModal('modal-public-preview');
-                };
+                unshareBtn.onclick = () => unsharePublicDeck(pub.id);
             } else {
                 unshareBtn.classList.add('hidden');
             }
@@ -2839,1273 +2910,883 @@
             openModal('modal-public-preview');
         }
 
+        async function unsharePublicDeck(pubId) {
+            if (!fbDb || !currentUser || currentUser.isAnonymous) return showToast('請先登入 Google 帳號');
+            const pub = cloudPublicDecks.find(x => x.id === pubId);
+            if (!pub || pub.authorUid !== currentUser.uid) {
+                return showToast('只能取消自己分享的單字本');
+            }
+            try {
+                await deleteDoc(doc(fbDb, 'public_decks', pubId));
+                closeModal('modal-public-preview');
+                showToast(`已取消分享「${pub.name}」`);
+            } catch (e) {
+                showToast('取消分享失敗：' + (e.message || '請檢查網路與權限'));
+            }
+        }
+
         function importPublicDeck(pubId) {
-            const allPublic = [...cloudPublicDecks, ...BUILTIN_PUBLIC_DECKS];
-            const pub = allPublic.find(d => d.id === pubId);
-            if (!pub) return showToast('找不到此公用單字庫');
+            const pub = getCombinedPublicDecks().find(x => x.id === pubId);
+            if (!pub) return;
             const newDeck = {
                 id: uid(),
                 name: pub.name,
-                description: pub.description || `匯入自公用單字庫（${pub.level || '通用'}）`,
-                words: (pub.words || []).map(w => ({
-                    id: uid(),
-                    jp: w.jp || '',
-                    kana: w.kana || '',
-                    masu: w.masu || '',
-                    pos: w.pos || '',
-                    meaning: w.meaning || '',
-                    example: w.example || '',
-                    starred: false,
-                    level: 'new'
-                }))
+                description: pub.description || '',
+                words: pub.words.map(w => ({ ...w, id: uid(), starred: false, level: 'new' }))
             };
             state.decks.unshift(newDeck);
             persistState();
             renderHome();
-            showToast(`已將「${pub.name}」加入我的單字本！`);
+            showToast(`已加入「${pub.name}」（${pub.words.length} 個單字）`);
+            openDeck(newDeck.id);
         }
 
-        function openSharePublicModal(deckId = null) {
-            const targetId = deckId || currentDeckId;
-            const d = state.decks.find(x => x.id === targetId);
-            if (!d) return showToast('找不到此單字本');
-            if (!(d.words || []).length) return showToast('單字本是空的，請先新增單字再分享');
-            if (!fbDb || !currentUser || currentUser.isAnonymous) {
-                showToast('請先登入 Google 帳號才能分享至雲端公用庫');
-                openSettingsModal();
-                return;
-            }
+        function openSharePublicModal(deckId = currentDeckId) {
+            const d = state.decks.find(x => x.id === deckId);
+            if (!d) return showToast('請先選擇要分享的單字本');
+            if (!d.words || !d.words.length) return showToast('這本單字本還是空的，先新增幾個單字再分享吧');
             document.getElementById('share-public-deck-id').value = d.id;
-            document.getElementById('share-public-deck-name').textContent = `${d.name}（${d.words.length} 字）`;
-
-            const cats = Array.from(new Set(['通用', ...getAllPublicCategories()]));
-            document.getElementById('share-public-level').innerHTML = cats
-                .map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`)
-                .join('');
+            document.getElementById('share-public-deck-name').textContent = `${d.name}（${d.words.length} 個單字）`;
+            const levelSel = document.getElementById('share-public-level');
+            levelSel.innerHTML = getAllPublicLevels().map(lv => `<option value="${escapeHtml(lv)}">${escapeHtml(lv)}</option>`).join('');
             document.getElementById('share-public-custom-level').value = '';
             openModal('modal-share-public');
         }
 
         async function confirmShareDeckToPublic() {
             const deckId = document.getElementById('share-public-deck-id').value;
+            const selectedLevel = document.getElementById('share-public-level').value;
             const customLevel = document.getElementById('share-public-custom-level').value.trim();
-            const level = customLevel || document.getElementById('share-public-level').value || '通用';
-            await shareDeckToPublic(deckId, level);
-            closeModal('modal-share-public');
-        }
-
-        async function shareDeckToPublic(deckId, level = '通用') {
+            const level = customLevel || selectedLevel || '生活會話';
             const d = state.decks.find(x => x.id === deckId);
-            if (!d || !(d.words || []).length) return showToast('單字本是空的，無法分享');
+            if (!d) return;
             if (!fbDb || !currentUser || currentUser.isAnonymous) {
-                return showToast('請先登入 Google 帳號才能分享至雲端公用庫');
+                showToast('請先登入 Google 帳號才能公開分享至公用單字庫');
+                openSettingsModal();
+                return;
             }
             try {
-                await addDoc(collection(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'sharedDecks'), {
+                await addDoc(collection(fbDb, 'public_decks'), {
                     name: d.name,
                     description: d.description || '',
                     level,
-                    author: currentUser.displayName || currentUser.email || '熱心學習者',
+                    author: currentUser.displayName || currentUser.email?.split('@')[0] || '學習者',
                     authorUid: currentUser.uid,
-                    words: d.words.map(({ jp, kana, masu, pos, meaning, example }) => ({ jp, kana, masu: masu || '', pos: pos || '', meaning, example: example || '' })),
+                    words: d.words.map(w => ({
+                        jp: w.jp || '', kana: w.kana || '', masu: w.masu || '', pos: w.pos || '',
+                        meaning: w.meaning || '', example: w.example || '', confuse: w.confuse || '',
+                        formula: w.formula || '', examples: Array.isArray(w.examples) ? w.examples : []
+                    })),
                     createdAt: Date.now()
                 });
-                showToast(`已將「${d.name}」分享至公用單字庫（分類：${level}）！`);
+                closeModal('modal-share-public');
+                showToast(`🎉 已公開分享「${d.name}」至「${level}」分類！`);
+                publicLevelFilter = level;
+                openPublicLibraryView();
             } catch (e) {
-                showToast('分享失敗：' + (e.message || e.code));
+                showToast('分享失敗：' + (e.message || '請檢查 Firestore 權限規則'));
             }
         }
 
-        async function unsharePublicDeck(pubId) {
-            const pub = cloudPublicDecks.find(d => d.id === pubId);
-            if (!pub) return showToast('找不到此雲端公用單字本');
-            if (!fbDb || !currentUser || currentUser.isAnonymous) {
-                return showToast('請先登入原分享的 Google 帳號');
-            }
-            if (pub.authorUid && pub.authorUid !== currentUser.uid) {
-                return showToast('只能取消自己分享的單字本');
-            }
-            try {
-                await deleteDoc(doc(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'sharedDecks', pubId));
-                showToast(`已取消分享「${pub.name}」，該單字本已改回私人`);
-            } catch (e) {
-                showToast('取消分享失敗：' + (e.message || e.code));
-            }
-        }
-
-        function attachPublicLibraryListener() {
-            if (!fbDb || unsubscribePublic) return;
-            unsubscribePublic = onSnapshot(collection(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'sharedDecks'), (snap) => {
-                cloudPublicDecks = snap.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data() }));
-                if (!document.getElementById('view-public').classList.contains('hidden')) {
-                    renderPublicLibrary();
-                }
-            }, () => {});
-        }
-
-        // --- 好友共學（雙向好友自動同步）與自訂訊息「戳一下」提醒 ---
-        function generateFriendCode(uidStr) {
+        function getOrCreateFriendCode(userUid) {
+            if (!userUid) return '';
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
             let hash = 0;
-            for (let i = 0; i < uidStr.length; i++) {
-                hash = ((hash << 5) - hash) + uidStr.charCodeAt(i);
+            for (let i = 0; i < userUid.length; i++) {
+                hash = ((hash << 5) - hash) + userUid.charCodeAt(i);
                 hash |= 0;
             }
-            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            hash = Math.abs(hash);
             let code = '';
-            let n = Math.abs(hash);
             for (let i = 0; i < 6; i++) {
-                code += chars[(n + i * 7) % chars.length];
-                n = Math.floor(n / 31) + uidStr.charCodeAt(i % uidStr.length);
+                code += chars[(hash + i * 7) % chars.length];
+                hash = Math.floor(hash / 3) + userUid.charCodeAt(i % userUid.length) * 13;
             }
             return code;
         }
 
-        async function initFriendsForUser(user) {
+        function getWeekKey(d = new Date()) {
+            const dt = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+            const day = dt.getDay() || 7;
+            dt.setDate(dt.getDate() - day + 1);
+            return dt.toISOString().slice(0, 10);
+        }
+
+        function ensureWeeklyChallenge() {
+            const wk = getWeekKey();
+            if (!state.weeklyChallenge || state.weeklyChallenge.weekKey !== wk) {
+                state.weeklyChallenge = { weekKey: wk, score: 0 };
+            }
+            return state.weeklyChallenge;
+        }
+
+        function syncMyFriendProfile() {
+            if (!fbDb || !currentUser || currentUser.isAnonymous) return;
+            if (!myFriendCode) myFriendCode = getOrCreateFriendCode(currentUser.uid);
+            const wk = ensureWeeklyChallenge();
+            setDoc(doc(fbDb, 'friend_profiles', currentUser.uid), {
+                uid: currentUser.uid,
+                code: myFriendCode,
+                name: currentUser.displayName || currentUser.email?.split('@')[0] || '學習者',
+                photoURL: currentUser.photoURL || '',
+                streak: state.streak?.count || 0,
+                lastCheckIn: state.streak?.lastDate || '',
+                weeklyScore: wk.score || 0,
+                weeklyWeekKey: wk.weekKey,
+                updatedAt: Date.now()
+            }, { merge: true }).catch(() => {});
+        }
+
+        function initFriendsForUser(user) {
             if (!fbDb || !user || user.isAnonymous) return;
-            myFriendCode = generateFriendCode(user.uid);
+            myFriendCode = getOrCreateFriendCode(user.uid);
             const codeEl = document.getElementById('my-friend-code');
             if (codeEl) codeEl.textContent = myFriendCode;
-            await syncMyFriendProfile();
-            attachFriendLinksListener();
-            attachNudgesListener(user.uid);
-            attachGiftsListener(user.uid);
-            loadFriendsProfiles();
-        }
+            syncMyFriendProfile();
 
-        function getCurrentWeekKey() {
-            const now = new Date();
-            const utc = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
-            const dayNum = utc.getUTCDay() || 7;
-            utc.setUTCDate(utc.getUTCDate() + 4 - dayNum);
-            const yearStart = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1));
-            const weekNo = Math.ceil((((utc - yearStart) / 86400000) + 1) / 7);
-            return `${utc.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
-        }
+            if (unsubscribeFriends) unsubscribeFriends();
+            unsubscribeFriends = onSnapshot(collection(fbDb, 'friend_profiles'), (snap) => {
+                friendsProfiles = [];
+                snap.forEach(s => {
+                    const data = s.data();
+                    if (data && data.code) friendsProfiles.push(data);
+                });
+                if (!document.getElementById('view-friends').classList.contains('hidden')) {
+                    renderFriendsView();
+                }
+            }, () => {});
 
-        function getMyWeeklyScore() {
-            const wk = getCurrentWeekKey();
-            if (!state.weeklyChallenge || state.weeklyChallenge.weekKey !== wk) {
-                state.weeklyChallenge = { weekKey: wk, score: 0 };
-            }
-            return state.weeklyChallenge.score || 0;
-        }
-
-        function addMyWeeklyScore(points) {
-            if (!points || points <= 0) return;
-            const wk = getCurrentWeekKey();
-            if (!state.weeklyChallenge || state.weeklyChallenge.weekKey !== wk) {
-                state.weeklyChallenge = { weekKey: wk, score: 0 };
-            }
-            state.weeklyChallenge.score += points;
-            persistState();
-        }
-
-        async function syncMyFriendProfile() {
-            if (!fbDb || !currentUser || currentUser.isAnonymous) return;
-            if (!myFriendCode) myFriendCode = generateFriendCode(currentUser.uid);
-            const totalWords = state.decks.reduce((sum, d) => sum + (d.words?.length || 0), 0);
-            const weekKey = getCurrentWeekKey();
-            const weeklyScore = getMyWeeklyScore();
-            try {
-                await setDoc(doc(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'friendProfiles', myFriendCode), {
-                    uid: currentUser.uid,
-                    code: myFriendCode,
-                    displayName: currentUser.displayName || (currentUser.email ? currentUser.email.split('@')[0] : '學習者'),
-                    photoURL: currentUser.photoURL || '',
-                    streakCount: state.streak?.count || 0,
-                    lastCheckIn: state.streak?.lastDate || '',
-                    totalWords,
-                    weekKey,
-                    weeklyScore,
-                    updatedAt: Date.now()
-                }, { merge: true });
-            } catch (e) {}
-        }
-
-        function attachFriendLinksListener() {
-            if (!fbDb || unsubscribeFriendLinks) return;
-            unsubscribeFriendLinks = onSnapshot(collection(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'friendLinks'), (snap) => {
-                const allMine = snap.docs
-                    .map(d => ({ id: d.id, ...d.data() }))
-                    .filter(link => Array.isArray(link.codes) && myFriendCode && link.codes.includes(myFriendCode));
-
-                // 相容舊資料：沒有 status 欄位者視為已接受 (accepted)
-                cloudFriendLinks = allMine.filter(link => !link.status || link.status === 'accepted');
-                const incoming = allMine.filter(link => link.status === 'pending' && link.requesterCode !== myFriendCode);
-                const outgoing = allMine.filter(link => link.status === 'pending' && link.requesterCode === myFriendCode);
-
-                // 若收到新的好友邀請，跳出系統通知與 Toast
-                if (hasLoadedRequestsOnce && incoming.length > pendingIncomingRequests.length) {
-                    const newest = incoming[incoming.length - 1];
-                    const name = newest.requesterName || newest.requesterCode || '有人';
-                    const title = '📩 新的好友邀請';
-                    const body = `${name} 想和你成為背單字好友！`;
-                    showToast(`${title}：${body}`, 4500);
-                    showSystemNotification(title, body);
+            if (unsubscribeFriendLinks) unsubscribeFriendLinks();
+            unsubscribeFriendLinks = onSnapshot(collection(fbDb, 'friend_links'), (snap) => {
+                cloudFriendLinks = [];
+                pendingIncomingRequests = [];
+                pendingOutgoingRequests = [];
+                const acceptedSet = new Set();
+                snap.forEach(s => {
+                    const d = s.data();
+                    if (!d || !Array.isArray(d.codes)) return;
+                    if (!d.codes.includes(myFriendCode)) return;
+                    const status = d.status || 'accepted';
+                    const otherCode = d.codes.find(c => c !== myFriendCode);
+                    if (!otherCode) return;
+                    if (status === 'accepted') {
+                        acceptedSet.add(otherCode);
+                    } else if (status === 'pending') {
+                        if (d.toCode === myFriendCode) {
+                            pendingIncomingRequests.push({ id: s.id, ...d, otherCode });
+                        } else if (d.fromCode === myFriendCode) {
+                            pendingOutgoingRequests.push({ id: s.id, ...d, otherCode });
+                        }
+                    }
+                    cloudFriendLinks.push({ id: s.id, ...d });
+                });
+                if (hasLoadedRequestsOnce && pendingIncomingRequests.length) {
+                    const latestReq = pendingIncomingRequests[0];
+                    triggerBrowserNotification('收到好友邀請 👥', `${latestReq.fromName || '有位朋友'} 想加你為好友！`);
                 }
                 hasLoadedRequestsOnce = true;
-                pendingIncomingRequests = incoming;
-                pendingOutgoingRequests = outgoing;
 
-                // 同步清理本機已不存在於雲端連結的舊代碼，確保任一方刪除後雙方皆同步消失
-                const activeCodes = new Set();
-                cloudFriendLinks.forEach(link => {
-                    (link.codes || []).forEach(c => {
-                        if (c && c !== myFriendCode) activeCodes.add(c);
-                    });
-                });
-                const prevCodes = Array.isArray(state.friendCodes) ? state.friendCodes : [];
-                const nextCodes = Array.from(activeCodes);
-                if (prevCodes.length !== nextCodes.length || prevCodes.some(c => !activeCodes.has(c))) {
-                    state.friendCodes = nextCodes;
-                    persistState();
-                }
-
+                state.friendCodes = Array.from(acceptedSet);
                 updateNudgeBadge();
-                renderFriendRequestsList();
-                loadFriendsProfiles();
+                if (!document.getElementById('view-friends').classList.contains('hidden')) {
+                    renderFriendsView();
+                }
             }, () => {});
-        }
 
-        function getCombinedFriendCodes() {
-            // 以雲端 friendLinks 為唯一真實來源，避免單邊刪除後另一方仍保留舊代碼
-            const set = new Set();
-            cloudFriendLinks.forEach(link => {
-                (link.codes || []).forEach(c => {
-                    if (c && c !== myFriendCode) set.add(c);
+            if (unsubscribeNudges) unsubscribeNudges();
+            unsubscribeNudges = onSnapshot(collection(fbDb, 'nudges'), (snap) => {
+                const list = [];
+                snap.forEach(s => {
+                    const data = s.data();
+                    if (data && data.toUid === user.uid) list.push({ id: s.id, ...data });
                 });
-            });
-            if (myFriendCode) set.delete(myFriendCode);
-            return Array.from(set);
-        }
-
-        function attachNudgesListener(userId) {
-            if (!fbDb || unsubscribeNudges) return;
-            unsubscribeNudges = onSnapshot(collection(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'nudges'), (snap) => {
-                const list = snap.docs
-                    .map(d => ({ id: d.id, ...d.data() }))
-                    .filter(n => n.toUid === userId || (myFriendCode && n.toCode === myFriendCode))
-                    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-
+                list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
                 if (hasLoadedNudgesOnce && list.length > receivedNudges.length) {
                     const newest = list[0];
-                    const notifyTitle = `👋 ${newest.fromName || '好友'} 提醒你背單字`;
-                    const notifyBody = newest.message || '快來背單字打卡喔！';
-                    showToast(`${notifyTitle}：${notifyBody}`, 4500);
-                    showSystemNotification(notifyTitle, notifyBody);
+                    triggerBrowserNotification(`👋 ${newest.fromName || '好友'} 戳了你一下`, newest.message || '今天還沒背單字喔！');
                 }
                 hasLoadedNudgesOnce = true;
                 receivedNudges = list;
                 updateNudgeBadge();
                 if (!document.getElementById('view-friends').classList.contains('hidden')) {
-                    renderNudgesList();
+                    renderFriendsView();
                 }
             }, () => {});
-        }
 
-        function updateNotificationBtnUI() {
-            const btn = document.getElementById('btn-notify-perm');
-            const icon = document.getElementById('notify-perm-icon');
-            const text = document.getElementById('notify-perm-text');
-            if (!btn || !icon || !text) return;
-
-            if (!('Notification' in window)) {
-                icon.textContent = '🔕';
-                text.textContent = '裝置不支援通知';
-                btn.className = 'px-3.5 py-2 rounded-xl bg-slate-100 border border-slate-200 text-slate-400 text-xs font-bold flex items-center gap-1.5 shrink-0 cursor-not-allowed';
-                return;
-            }
-
-            const perm = Notification.permission;
-            if (perm === 'granted') {
-                icon.textContent = '🔔';
-                text.textContent = '系統通知已開啟';
-                btn.className = 'px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center gap-1.5 transition shrink-0';
-            } else if (perm === 'denied') {
-                icon.textContent = '🔕';
-                text.textContent = '通知已被封鎖';
-                btn.className = 'px-3.5 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold flex items-center gap-1.5 transition shrink-0';
-            } else {
-                icon.textContent = '🔔';
-                text.textContent = '開啟通知';
-                btn.className = 'px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition shadow-sm shrink-0';
-            }
-        }
-
-        async function requestNotificationPermission() {
-            if (!('Notification' in window)) {
-                showToast('此瀏覽器或裝置不支援系統通知');
-                return;
-            }
-            if (Notification.permission === 'granted') {
-                showToast('系統通知已經開啟囉！');
-                showSystemNotification('井鹿背單字通知測試', '🔔 收到好友「戳一下」時會顯示在這裡！');
-                return;
-            }
-            if (Notification.permission === 'denied') {
-                showToast('通知已被封鎖，請到瀏覽器設定中重新允許通知', 4000);
-                return;
-            }
-            try {
-                const result = await Notification.requestPermission();
-                updateNotificationBtnUI();
-                if (result === 'granted') {
-                    showToast('✅ 已開啟系統通知！');
-                    showSystemNotification('井鹿背單字', '🔔 系統通知已啟用，好友戳一下會立刻提醒你！');
-                } else {
-                    showToast('未允許系統通知');
+            if (unsubscribeGifts) unsubscribeGifts();
+            unsubscribeGifts = onSnapshot(collection(fbDb, 'word_gifts'), (snap) => {
+                const list = [];
+                snap.forEach(s => {
+                    const data = s.data();
+                    if (data && data.toUid === user.uid) list.push({ id: s.id, ...data });
+                });
+                list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                if (hasLoadedGiftsOnce && list.length > receivedGifts.length) {
+                    const newest = list[0];
+                    triggerBrowserNotification(`🎁 ${newest.fromName || '好友'} 送了你單字挑戰！`, `共 ${newest.words?.length || 0} 個單字等你挑戰`);
                 }
-            } catch (e) {
-                showToast('無法要求通知權限：' + (e.message || e));
-            }
-        }
-
-        function showSystemNotification(title, body) {
-            if (!('Notification' in window) || Notification.permission !== 'granted') return;
-
-            const options = {
-                body,
-                tag: 'ika-vocab-nudge',
-                renotify: true,
-                vibrate: [200, 100, 200]
-            };
-
-            // 優先透過真實的 ./sw.js Service Worker 顯示（Android Chrome 必須使用此方式才能跳到手機通知欄）
-            if ('serviceWorker' in navigator) {
-                navigator.serviceWorker.register('./sw.js')
-                    .then(() => navigator.serviceWorker.ready)
-                    .then(reg => {
-                        if (reg && reg.showNotification) {
-                            return reg.showNotification(title, options);
-                        }
-                        return fallbackNewNotification(title, options);
-                    })
-                    .catch(() => fallbackNewNotification(title, options));
-            } else {
-                fallbackNewNotification(title, options);
-            }
-        }
-
-        function fallbackNewNotification(title, options) {
-            try {
-                const n = new Notification(title, options);
-                n.onclick = () => {
-                    window.focus();
-                    openFriendsView();
-                    n.close();
-                };
-            } catch (e) {
-                console.warn('系統通知顯示失敗：', e);
-            }
+                hasLoadedGiftsOnce = true;
+                receivedGifts = list;
+                updateNudgeBadge();
+                if (!document.getElementById('view-friends').classList.contains('hidden')) {
+                    renderFriendsView();
+                }
+            }, () => {});
         }
 
         function updateNudgeBadge() {
             const badge = document.getElementById('friends-nudge-badge');
             if (!badge) return;
-            const total = receivedNudges.length + pendingIncomingRequests.length + receivedGifts.length;
+            const total = receivedNudges.length + receivedGifts.length + pendingIncomingRequests.length;
             if (total > 0) {
-                badge.textContent = total > 9 ? '9+' : total;
+                badge.textContent = total;
                 badge.classList.remove('hidden');
             } else {
                 badge.classList.add('hidden');
             }
         }
 
-        function openFriendsView() {
-            const loggedIn = Boolean(currentUser && !currentUser.isAnonymous);
-            document.getElementById('friends-login-prompt').classList.toggle('hidden', loggedIn);
-            document.getElementById('friends-main-content').classList.toggle('hidden', !loggedIn);
-            updateNotificationBtnUI();
-            if (loggedIn) {
-                if (!myFriendCode) myFriendCode = generateFriendCode(currentUser.uid);
-                document.getElementById('my-friend-code').textContent = myFriendCode;
-                renderFriendRequestsList();
-                renderNudgesList();
-                renderGiftsList();
-                renderWeeklyLeaderboard();
-                loadFriendsProfiles();
+        function updateNotifyButtonUI() {
+            const icon = document.getElementById('notify-perm-icon');
+            const text = document.getElementById('notify-perm-text');
+            if (!icon || !text) return;
+            if (!('Notification' in window)) {
+                text.textContent = '瀏覽器不支援';
+                return;
             }
+            if (Notification.permission === 'granted') {
+                icon.textContent = '✅';
+                text.textContent = '通知已開啟';
+            } else if (Notification.permission === 'denied') {
+                icon.textContent = '🔕';
+                text.textContent = '通知已封鎖';
+            } else {
+                icon.textContent = '🔔';
+                text.textContent = '開啟通知';
+            }
+        }
+
+        async function requestNotificationPermission() {
+            if (!('Notification' in window)) return showToast('目前瀏覽器不支援桌面通知');
+            const perm = await Notification.requestPermission();
+            updateNotifyButtonUI();
+            if (perm === 'granted') {
+                showToast('已開啟提醒通知！好友戳你時會收到推播');
+                triggerBrowserNotification('井鹿背單字', '提醒通知已成功開啟 🔔');
+            } else {
+                showToast('尚未允許通知權限');
+            }
+        }
+
+        function triggerBrowserNotification(title, body) {
+            if ('Notification' in window && Notification.permission === 'granted') {
+                try { new Notification(title, { body }); } catch (e) {}
+            }
+            showToast(`${title}：${body}`, 4000);
+        }
+
+        function openFriendsView() {
+            updateNotifyButtonUI();
+            renderFriendsView();
             showView('friends');
         }
 
         function copyMyFriendCode() {
             if (!myFriendCode) return showToast('請先登入 Google 帳號');
-            const input = document.createElement('input');
-            input.value = myFriendCode;
-            document.body.appendChild(input);
-            input.select();
-            try {
-                document.execCommand('copy');
+            navigator.clipboard?.writeText(myFriendCode).then(() => {
                 showToast(`已複製好友代碼：${myFriendCode}`);
-            } catch (e) {
-                showToast('複製失敗，請手動選取複製');
-            }
-            document.body.removeChild(input);
-        }
-
-        function getSavedFriendCodes() {
-            if (!Array.isArray(state.friendCodes)) state.friendCodes = [];
-            return state.friendCodes;
-        }
-
-        async function addFriendByCode() {
-            if (!fbDb || !currentUser || currentUser.isAnonymous) {
-                return showToast('請先登入 Google 帳號');
-            }
-            const raw = document.getElementById('input-add-friend-code').value.trim().toUpperCase();
-            if (!raw || raw.length < 4) return showToast('請輸入正確的好友代碼');
-            if (raw === myFriendCode) return showToast('不能加入自己的好友代碼喔！');
-
-            const pairId = [myFriendCode, raw].sort().join('_');
-            const alreadyFriend = cloudFriendLinks.some(l => l.id === pairId);
-            if (alreadyFriend) return showToast('這位朋友已經在你的名單中了');
-            const alreadyOutgoing = pendingOutgoingRequests.some(l => l.id === pairId);
-            if (alreadyOutgoing) return showToast('已經送出邀請，請等待對方同意');
-            const alreadyIncoming = pendingIncomingRequests.some(l => l.id === pairId);
-            if (alreadyIncoming) {
-                return acceptFriendRequest(pairId);
-            }
-
-            try {
-                await setDoc(doc(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'friendLinks', pairId), {
-                    codes: [myFriendCode, raw].sort(),
-                    status: 'pending',
-                    requesterCode: myFriendCode,
-                    requesterName: currentUser.displayName || (currentUser.email ? currentUser.email.split('@')[0] : '學習者'),
-                    createdAt: Date.now()
-                }, { merge: true });
-                document.getElementById('input-add-friend-code').value = '';
-                showToast(`已送出好友邀請給 ${raw}，等待對方同意！`);
-            } catch (e) {
-                showToast('發送邀請失敗：' + (e.message || e.code));
-            }
-        }
-
-        async function acceptFriendRequest(pairId) {
-            if (!fbDb) return;
-            try {
-                await setDoc(doc(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'friendLinks', pairId), {
-                    status: 'accepted',
-                    acceptedAt: Date.now()
-                }, { merge: true });
-                showToast('🎉 已同意好友邀請，現在可以互相查看打卡進度囉！');
-            } catch (e) {
-                showToast('操作失敗：' + (e.message || e.code));
-            }
-        }
-
-        async function declineFriendRequest(pairId, isCancel = false) {
-            if (!fbDb) return;
-            try {
-                await deleteDoc(doc(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'friendLinks', pairId));
-                showToast(isCancel ? '已收回好友邀請' : '已拒絕好友邀請');
-            } catch (e) {
-                showToast('操作失敗：' + (e.message || e.code));
-            }
-        }
-
-        function renderFriendRequestsList() {
-            const inBox = document.getElementById('friends-requests-box');
-            const inList = document.getElementById('friends-requests-list');
-            if (inBox && inList) {
-                if (!pendingIncomingRequests.length) {
-                    inBox.classList.add('hidden');
-                } else {
-                    inBox.classList.remove('hidden');
-                    inList.innerHTML = pendingIncomingRequests.map(req => {
-                        const fromName = req.requesterName || req.requesterCode || '學習者';
-                        return `
-                            <div class="p-3 rounded-2xl bg-white border border-sky-200/70 flex items-center justify-between gap-2">
-                                <div class="min-w-0">
-                                    <div class="text-xs font-bold text-slate-900 truncate">${escapeHtml(fromName)}</div>
-                                    <div class="text-[11px] text-slate-500 font-mono">代碼：${escapeHtml(req.requesterCode || '')}</div>
-                                </div>
-                                <div class="flex items-center gap-1.5 shrink-0">
-                                    <button onclick="declineFriendRequest('${escapeHtml(req.id)}', false)" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-bold transition">拒絕</button>
-                                    <button onclick="acceptFriendRequest('${escapeHtml(req.id)}')" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold transition">同意</button>
-                                </div>
-                            </div>
-                        `;
-                    }).join('');
-                }
-            }
-
-            const outBox = document.getElementById('friends-outgoing-box');
-            const outList = document.getElementById('friends-outgoing-list');
-            if (outBox && outList) {
-                if (!pendingOutgoingRequests.length) {
-                    outBox.classList.add('hidden');
-                } else {
-                    outBox.classList.remove('hidden');
-                    outList.innerHTML = pendingOutgoingRequests.map(req => {
-                        const targetCode = (req.codes || []).find(c => c !== myFriendCode) || '';
-                        return `
-                            <div class="p-2.5 rounded-2xl bg-white border border-slate-200/70 flex items-center justify-between gap-2">
-                                <div class="text-xs text-slate-700 font-mono font-bold">${escapeHtml(targetCode)} <span class="text-[11px] font-sans font-normal text-slate-400">（等待同意中）</span></div>
-                                <button onclick="declineFriendRequest('${escapeHtml(req.id)}', true)" class="text-[11px] text-rose-500 hover:underline font-bold shrink-0">收回</button>
-                            </div>
-                        `;
-                    }).join('');
-                }
-            }
-        }
-
-        async function removeFriendCode(code) {
-            if (!code) return;
-            const pairId = [myFriendCode, code].sort().join('_');
-            if (fbDb && myFriendCode) {
-                try {
-                    await deleteDoc(doc(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'friendLinks', pairId));
-                } catch (e) {
-                    showToast('移除好友失敗：' + (e.message || e.code));
-                    return;
-                }
-            }
-            if (Array.isArray(state.friendCodes)) {
-                state.friendCodes = state.friendCodes.filter(c => c !== code);
-                persistState();
-            }
-            friendsProfiles = friendsProfiles.filter(f => f.code !== code);
-            renderFriendsList();
-            showToast(`已移除好友 ${code}`);
-        }
-
-        function loadFriendsProfiles() {
-            const codes = getCombinedFriendCodes();
-            if (!codes.length) {
-                friendsProfiles = [];
-                if (!document.getElementById('view-friends').classList.contains('hidden')) {
-                    renderFriendsList();
-                }
-                return;
-            }
-            if (!fbDb) return;
-            if (unsubscribeFriends) { unsubscribeFriends(); unsubscribeFriends = null; }
-            unsubscribeFriends = onSnapshot(collection(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'friendProfiles'), (snap) => {
-                const map = {};
-                snap.docs.forEach(d => {
-                    const data = d.data();
-                    if (data?.code) map[data.code] = data;
-                });
-                friendsProfiles = getCombinedFriendCodes().map(c => map[c] || { code: c, displayName: c, missing: true });
-                if (!document.getElementById('view-friends').classList.contains('hidden')) {
-                    renderFriendsList();
-                    renderWeeklyLeaderboard();
-                }
-            }, (err) => {
-                console.warn('讀取好友資料失敗：', err);
-                friendsProfiles = getCombinedFriendCodes().map(c => ({ code: c, displayName: c, error: true }));
-                if (!document.getElementById('view-friends').classList.contains('hidden')) {
-                    renderFriendsList();
-                    renderWeeklyLeaderboard();
-                }
+            }).catch(() => {
+                showToast(`你的代碼是：${myFriendCode}`);
             });
         }
 
-        function renderFriendsList() {
-            const container = document.getElementById('friends-list');
-            if (!container) return;
-            const codes = getCombinedFriendCodes();
-            if (!codes.length) {
-                container.innerHTML = `<div class="col-span-full text-center py-10 bg-white rounded-3xl border border-dashed border-slate-300 text-slate-400 text-xs">還沒有加入好友，輸入朋友的 6 碼代碼一起背單字吧！</div>`;
-                return;
+        async function addFriendByCode() {
+            if (!currentUser || currentUser.isAnonymous || !fbDb) return showToast('請先登入 Google 帳號');
+            const input = document.getElementById('input-add-friend-code');
+            const code = input.value.trim().toUpperCase();
+            if (!code) return showToast('請輸入好友代碼');
+            if (code === myFriendCode) return showToast('不能加自己為好友啦');
+            const target = friendsProfiles.find(p => p.code === code);
+            if (!target) return showToast('找不到這組代碼，請確認對方已登入過新版網站');
+            const pairKey = [myFriendCode, code].sort().join('_');
+            const existing = cloudFriendLinks.find(l => l.id === pairKey);
+            if (existing) {
+                if ((existing.status || 'accepted') === 'accepted') return showToast('你們已經是好友囉');
+                if (existing.fromCode === myFriendCode) return showToast('已送出邀請，等待對方同意中');
+                return acceptFriendRequest(pairKey);
             }
-            const today = todayStr();
-            container.innerHTML = codes.map(code => {
-                const f = friendsProfiles.find(x => x.code === code) || { code, displayName: code };
-                const checkedToday = f.lastCheckIn === today;
-                const streak = f.streakCount || 0;
-                const totalWords = f.totalWords || 0;
-                return `
-                    <div class="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-sm flex flex-col justify-between gap-3">
-                        <div class="flex items-start justify-between gap-2">
-                            <div class="flex items-center gap-2.5 min-w-0">
-                                <div class="w-10 h-10 rounded-full bg-slate-100 overflow-hidden flex items-center justify-center text-slate-600 font-bold text-sm shrink-0">
-                                    ${f.photoURL ? `<img src="${escapeHtml(f.photoURL)}" class="w-full h-full object-cover">` : escapeHtml((f.displayName || code).slice(0, 1))}
-                                </div>
-                                <div class="min-w-0">
-                                    <div class="text-sm font-bold text-slate-900 truncate">${escapeHtml(f.displayName || code)}</div>
-                                    <div class="text-[11px] text-slate-400 font-mono">${escapeHtml(code)}</div>
-                                </div>
-                            </div>
-                            <button onclick="removeFriendCode('${escapeHtml(code)}')" title="移除好友" class="text-[11px] text-slate-400 hover:text-rose-500 font-bold px-2 py-1 rounded-lg hover:bg-rose-50 transition">移除</button>
-                        </div>
-                        <div class="flex items-center justify-between gap-2 text-xs">
-                            ${f.error
-                                ? `<span class="text-rose-500 font-medium">讀取雲端資料失敗</span>`
-                                : f.missing
-                                    ? `<span class="text-slate-400">尚未建立雲端名片</span>`
-                                    : `<div class="flex items-center gap-2 flex-wrap">
-                                        <span class="px-2 py-0.5 rounded-full font-bold text-[10px] ${checkedToday ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}">${checkedToday ? '✅ 今日已打卡' : '⏳ 今日未打卡'}</span>
-                                        <span class="text-amber-700 font-bold">🔥 ${streak}天</span>
-                                        <span class="text-slate-500">${totalWords}字</span>
-                                      </div>`
-                            }
-                            <button onclick="openNudgeModal('${escapeHtml(f.uid || '')}', '${escapeHtml(code)}', '${escapeHtml(f.displayName || code).replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/70 text-[11px] font-bold whitespace-nowrap transition shrink-0">👋 戳一下</button>
-                            <button onclick="openSendWordsModal('${escapeHtml(f.uid || '')}', '${escapeHtml(code)}', '${escapeHtml(f.displayName || code).replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-xl bg-violet-50 hover:bg-violet-100 text-violet-700 border border-violet-200/70 text-[11px] font-bold whitespace-nowrap transition shrink-0">🎁 送單字</button>
-                        </div>
-                    </div>
-                `;
-            }).join('');
+            try {
+                await setDoc(doc(fbDb, 'friend_links', pairKey), {
+                    codes: [myFriendCode, code].sort(),
+                    fromCode: myFriendCode,
+                    fromUid: currentUser.uid,
+                    fromName: currentUser.displayName || currentUser.email?.split('@')[0] || '學習者',
+                    toCode: code,
+                    toUid: target.uid,
+                    status: 'pending',
+                    createdAt: Date.now()
+                });
+                input.value = '';
+                showToast(`已向「${target.name}」送出好友邀請！`);
+            } catch (e) {
+                showToast('送出邀請失敗：' + (e.message || '請檢查網路與權限'));
+            }
         }
 
-        function renderNudgesList() {
-            const box = document.getElementById('friends-nudges-box');
-            const list = document.getElementById('friends-nudges-list');
-            if (!box || !list) return;
-            if (!receivedNudges.length) {
-                box.classList.add('hidden');
-                return;
+        async function acceptFriendRequest(linkId) {
+            if (!fbDb || !currentUser || currentUser.isAnonymous) return;
+            try {
+                await setDoc(doc(fbDb, 'friend_links', linkId), {
+                    status: 'accepted',
+                    acceptedAt: Date.now()
+                }, { merge: true });
+                showToast('🎉 已同意好友邀請！');
+            } catch (e) {
+                showToast('操作失敗');
             }
-            box.classList.remove('hidden');
-            list.innerHTML = receivedNudges.map(n => `
-                <div class="p-3 rounded-2xl bg-white border border-amber-200/70 flex items-start justify-between gap-2">
-                    <div class="space-y-0.5 min-w-0">
-                        <div class="text-xs font-bold text-slate-900">${escapeHtml(n.fromName || '好友')} <span class="font-normal text-slate-400">戳了你一下</span></div>
-                        <div class="text-xs text-amber-900">${escapeHtml(n.message || '快點來背單字打卡喔！')}</div>
-                    </div>
-                    <button onclick="dismissNudge('${escapeHtml(n.id)}')" class="text-[11px] text-slate-400 hover:text-slate-700 font-bold shrink-0">已讀</button>
-                </div>
-            `).join('');
         }
 
-        function openNudgeModal(targetUid, targetCode, targetName) {
-            document.getElementById('nudge-target-uid').value = targetUid || '';
-            document.getElementById('nudge-target-code').value = targetCode || '';
-            document.getElementById('nudge-target-name').textContent = targetName || targetCode || '好友';
+        async function rejectFriendRequest(linkId) {
+            if (!fbDb) return;
+            try {
+                await deleteDoc(doc(fbDb, 'friend_links', linkId));
+                showToast('已婉拒邀請');
+            } catch (e) {}
+        }
+
+        async function removeFriend(code) {
+            if (!fbDb || !myFriendCode) return;
+            const pairKey = [myFriendCode, code].sort().join('_');
+            try {
+                await deleteDoc(doc(fbDb, 'friend_links', pairKey));
+                showToast('已解除好友關係');
+            } catch (e) {
+                showToast('移除失敗');
+            }
+        }
+
+        function openNudgeModal(toUid, toName, toCode) {
+            document.getElementById('nudge-target-uid').value = toUid;
+            document.getElementById('nudge-target-code').value = toCode;
+            document.getElementById('nudge-target-name').textContent = toName;
             document.getElementById('nudge-custom-message').value = '今天還沒背單字喔！快點來打卡～';
             openModal('modal-nudge');
         }
-
         function setNudgePreset(text) {
-            const el = document.getElementById('nudge-custom-message');
-            if (el) el.value = text;
+            document.getElementById('nudge-custom-message').value = text;
         }
-
         async function confirmSendNudge() {
-            if (!fbDb || !currentUser || currentUser.isAnonymous) {
-                return showToast('請先登入 Google 帳號');
-            }
-            const toUid = document.getElementById('nudge-target-uid').value.trim();
-            const toCode = document.getElementById('nudge-target-code').value.trim();
+            if (!fbDb || !currentUser || currentUser.isAnonymous) return;
+            const toUid = document.getElementById('nudge-target-uid').value;
             const message = document.getElementById('nudge-custom-message').value.trim();
             if (!message) return showToast('請輸入提醒訊息');
             try {
-                await addDoc(collection(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'nudges'), {
-                    fromUid: currentUser.uid,
-                    fromCode: myFriendCode,
-                    fromName: currentUser.displayName || (currentUser.email ? currentUser.email.split('@')[0] : '好友'),
+                await addDoc(collection(fbDb, 'nudges'), {
                     toUid,
-                    toCode,
+                    fromUid: currentUser.uid,
+                    fromName: currentUser.displayName || currentUser.email?.split('@')[0] || '好友',
                     message,
                     createdAt: Date.now()
                 });
                 closeModal('modal-nudge');
-                showToast('👋 已送出提醒訊息！');
+                showToast('👋 已送出提醒！');
             } catch (e) {
-                showToast('送出提醒失敗：' + (e.message || e.code));
+                showToast('傳送失敗：' + (e.message || '請檢查網路與權限'));
             }
         }
 
         async function dismissNudge(nudgeId) {
             if (!fbDb) return;
-            try {
-                await deleteDoc(doc(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'nudges', nudgeId));
-            } catch (e) {}
+            try { await deleteDoc(doc(fbDb, 'nudges', nudgeId)); } catch (e) {}
         }
-
         async function clearAllNudges() {
-            if (!fbDb || !receivedNudges.length) return;
-            for (const n of receivedNudges) {
-                try {
-                    await deleteDoc(doc(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'nudges', n.id));
-                } catch (e) {}
+            if (!fbDb) return;
+            const ids = receivedNudges.map(n => n.id);
+            for (const id of ids) {
+                try { await deleteDoc(doc(fbDb, 'nudges', id)); } catch (e) {}
             }
-            showToast('已清除所有提醒訊息');
+            showToast('已清除所有提醒');
         }
 
-        // --- 送單字突襲（每日上限 5 字）與每週積分排行榜 ---
-        function getTodaySentQuotaRemaining() {
+        function getRemainingWordGiftQuota() {
             const today = todayStr();
-            if (!state.sentWordsLog || state.sentWordsLog.date !== today) {
-                state.sentWordsLog = { date: today, count: 0 };
-            }
+            if (!state.sentWordsLog || state.sentWordsLog.date !== today) return 5;
             return Math.max(0, 5 - (state.sentWordsLog.count || 0));
         }
 
-        function attachGiftsListener(userId) {
-            if (!fbDb || unsubscribeGifts) return;
-            unsubscribeGifts = onSnapshot(collection(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'wordGifts'), (snap) => {
-                const list = snap.docs
-                    .map(d => ({ id: d.id, ...d.data() }))
-                    .filter(g => (g.toUid === userId || (myFriendCode && g.toCode === myFriendCode)) && !g.completed)
-                    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-
-                if (hasLoadedGiftsOnce && list.length > receivedGifts.length) {
-                    const newest = list[0];
-                    const title = `🎁 ${newest.fromName || '好友'} 送了單字挑戰！`;
-                    const body = `共 ${(newest.words || []).length} 個單字，每對一題 +1 分！`;
-                    showToast(`${title} ${body}`, 4500);
-                    showSystemNotification(title, body);
-                }
-                hasLoadedGiftsOnce = true;
-                receivedGifts = list;
-                updateNudgeBadge();
-                if (!document.getElementById('view-friends').classList.contains('hidden')) {
-                    renderGiftsList();
-                }
-            }, () => {});
-        }
-
-        function renderGiftsList() {
-            const box = document.getElementById('friends-gifts-box');
-            const list = document.getElementById('friends-gifts-list');
-            if (!box || !list) return;
-            if (!receivedGifts.length) {
-                box.classList.add('hidden');
-                return;
-            }
-            box.classList.remove('hidden');
-            list.innerHTML = receivedGifts.map(g => `
-                <div class="p-3.5 rounded-2xl bg-white border border-violet-200/70 flex items-center justify-between gap-2">
-                    <div class="space-y-0.5 min-w-0">
-                        <div class="text-xs font-bold text-slate-900 truncate">${escapeHtml(g.fromName || '好友')} <span class="font-normal text-slate-400">送出 ${(g.words || []).length} 個單字</span></div>
-                        ${g.message ? `<div class="text-[11px] text-violet-800 truncate">「${escapeHtml(g.message)}」</div>` : ''}
-                    </div>
-                    <button onclick="startGiftQuiz('${escapeHtml(g.id)}')" class="px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-[11px] font-bold whitespace-nowrap transition shrink-0">開始測驗</button>
-                </div>
-            `).join('');
-        }
-
-        function renderWeeklyLeaderboard() {
-            const wk = getCurrentWeekKey();
-            const labelEl = document.getElementById('leaderboard-week-label');
-            if (labelEl) labelEl.textContent = wk;
-            const listEl = document.getElementById('friends-leaderboard-list');
-            if (!listEl) return;
-
-            const rows = [];
-            if (currentUser && !currentUser.isAnonymous) {
-                rows.push({
-                    isMe: true,
-                    code: myFriendCode,
-                    name: (currentUser.displayName || (currentUser.email ? currentUser.email.split('@')[0] : '我')) + ' (我)',
-                    photoURL: currentUser.photoURL || '',
-                    score: getMyWeeklyScore()
-                });
-            }
-            friendsProfiles.forEach(f => {
-                if (f.error || f.missing) return;
-                rows.push({
-                    isMe: false,
-                    code: f.code,
-                    name: f.displayName || f.code,
-                    photoURL: f.photoURL || '',
-                    score: f.weekKey === wk ? (f.weeklyScore || 0) : 0
-                });
-            });
-
-            rows.sort((a, b) => b.score - a.score);
-            if (!rows.length) {
-                listEl.innerHTML = `<div class="text-center py-4 text-xs text-slate-400">加入好友後即可查看本週積分排名</div>`;
-                return;
-            }
-            const medals = ['🥇', '🥈', '🥉'];
-            listEl.innerHTML = rows.map((r, idx) => `
-                <div class="flex items-center justify-between gap-2 p-2.5 rounded-2xl ${r.isMe ? 'bg-violet-50/80 border border-violet-200/70' : 'bg-slate-50 border border-slate-100'}">
-                    <div class="flex items-center gap-2.5 min-w-0">
-                        <span class="w-6 text-center text-sm font-extrabold ${idx < 3 ? '' : 'text-slate-400 text-xs'}">${medals[idx] || (idx + 1)}</span>
-                        <div class="w-7 h-7 rounded-full bg-slate-200 overflow-hidden flex items-center justify-center text-[11px] font-bold text-slate-600 shrink-0">
-                            ${r.photoURL ? `<img src="${escapeHtml(r.photoURL)}" class="w-full h-full object-cover">` : escapeHtml((r.name || '?').slice(0, 1))}
-                        </div>
-                        <span class="text-xs font-bold text-slate-900 truncate">${escapeHtml(r.name)}</span>
-                    </div>
-                    <span class="text-xs font-extrabold text-violet-700 shrink-0">${r.score} 分</span>
-                </div>
-            `).join('');
-        }
-
-        function openSendWordsModal(targetUid, targetCode, targetName) {
-            const quota = getTodaySentQuotaRemaining();
-            document.getElementById('send-words-target-uid').value = targetUid || '';
-            document.getElementById('send-words-target-code').value = targetCode || '';
-            document.getElementById('send-words-target-name').textContent = targetName || targetCode || '好友';
+        let selectedGiftWords = [];
+        function openSendWordsModal(toUid, toName, toCode) {
+            if (!getAllWords().length) return showToast('你目前還沒有任何單字可以送喔');
+            const quota = getRemainingWordGiftQuota();
+            if (quota <= 0) return showToast('今天已經送滿 5 個單字囉，明天再來挑戰好友吧！');
+            selectedGiftWords = [];
+            document.getElementById('send-words-target-uid').value = toUid;
+            document.getElementById('send-words-target-code').value = toCode;
+            document.getElementById('send-words-target-name').textContent = toName;
             document.getElementById('send-words-quota').textContent = quota;
-            document.getElementById('send-words-message').value = '';
             document.getElementById('send-words-selected-count').textContent = '已選 0 字';
-
-            const sel = document.getElementById('send-words-deck-filter');
-            if (sel) {
-                sel.innerHTML = `<option value="ALL">全部單字本</option>` +
-                    state.decks.map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('');
-            }
+            document.getElementById('send-words-message').value = '';
+            const filter = document.getElementById('send-words-deck-filter');
+            filter.innerHTML = `<option value="all">全部單字本</option>` + state.decks.map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('');
             renderSendWordsPicker();
             openModal('modal-send-words');
         }
 
         function renderSendWordsPicker() {
-            const filterId = document.getElementById('send-words-deck-filter')?.value || 'ALL';
-            const listEl = document.getElementById('send-words-picker-list');
-            if (!listEl) return;
-            const pool = (filterId === 'ALL' ? getAllWords() : (state.decks.find(d => d.id === filterId)?.words || []))
-                .filter(w => (w.jp || '').trim() && (w.meaning || '').trim());
-
-            if (!pool.length) {
-                listEl.innerHTML = `<div class="text-center py-6 text-xs text-slate-400">目前沒有可送出的單字（需包含日文與中文意思）</div>`;
+            const deckId = document.getElementById('send-words-deck-filter').value;
+            const words = getAllWords().filter(w => w.pos !== '句型' && w.pos !== '助詞' && (deckId === 'all' || w.deckId === deckId));
+            const box = document.getElementById('send-words-picker-list');
+            if (!words.length) {
+                box.innerHTML = `<div class="text-center py-6 text-xs text-slate-400">沒有可選擇的單字</div>`;
                 return;
             }
-            listEl.innerHTML = pool.map((w, i) => `
-                <label class="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200/70 cursor-pointer hover:bg-violet-50/40">
-                    <input type="checkbox" class="send-word-check accent-violet-600" data-idx="${i}" data-jp="${escapeHtml(w.jp)}" data-kana="${escapeHtml(w.kana || '')}" data-meaning="${escapeHtml(w.meaning)}" onchange="updateSendWordsSelectedCount()">
-                    <div class="min-w-0 flex-1">
-                        <div class="text-xs font-bold text-slate-900 font-jp truncate">${escapeHtml(w.jp)} <span class="font-normal text-slate-400">${escapeHtml(w.kana || '')}</span></div>
-                        <div class="text-[11px] text-slate-600 truncate">${escapeHtml(w.meaning)}</div>
-                    </div>
-                </label>
-            `).join('');
-            updateSendWordsSelectedCount();
+            box.innerHTML = words.map(w => {
+                const isSel = selectedGiftWords.some(x => x.id === w.id);
+                return `
+                    <label class="flex items-center gap-2.5 p-2.5 rounded-xl border ${isSel ? 'border-violet-400 bg-violet-50' : 'border-slate-200 bg-white'} cursor-pointer transition">
+                        <input type="checkbox" ${isSel ? 'checked' : ''} onchange="toggleGiftWordSelection('${w.id}')" class="accent-violet-600">
+                        <div class="min-w-0 flex-1">
+                            <div class="text-xs font-bold text-slate-900 font-jp truncate">${escapeHtml(w.jp)} <span class="font-normal text-slate-500">${escapeHtml(w.kana || '')}</span></div>
+                            <div class="text-[11px] text-slate-600 truncate">${escapeHtml(w.meaning)}</div>
+                        </div>
+                    </label>
+                `;
+            }).join('');
         }
 
-        function updateSendWordsSelectedCount() {
-            const quota = getTodaySentQuotaRemaining();
-            const checks = Array.from(document.querySelectorAll('.send-word-check:checked'));
-            const countEl = document.getElementById('send-words-selected-count');
-            if (countEl) countEl.textContent = `已選 ${checks.length} 字`;
-            if (checks.length > quota) {
-                checks[checks.length - 1].checked = false;
-                showToast(`今日剩餘額度為 ${quota} 個單字`);
-                if (countEl) countEl.textContent = `已選 ${quota} 字`;
+        function toggleGiftWordSelection(wordId) {
+            const idx = selectedGiftWords.findIndex(x => x.id === wordId);
+            if (idx >= 0) {
+                selectedGiftWords.splice(idx, 1);
+            } else {
+                const quota = getRemainingWordGiftQuota();
+                if (selectedGiftWords.length >= quota) {
+                    showToast(`今天最多只能再選 ${quota} 個單字喔`);
+                    renderSendWordsPicker();
+                    return;
+                }
+                const w = getAllWords().find(x => x.id === wordId);
+                if (w) selectedGiftWords.push({ id: w.id, jp: w.jp, kana: w.kana || '', pos: w.pos || '', meaning: w.meaning, example: w.example || '' });
             }
+            document.getElementById('send-words-selected-count').textContent = `已選 ${selectedGiftWords.length} 字`;
+            renderSendWordsPicker();
         }
 
         async function confirmSendWordsToFriend() {
-            if (!fbDb || !currentUser || currentUser.isAnonymous) {
-                return showToast('請先登入 Google 帳號');
-            }
-            const quota = getTodaySentQuotaRemaining();
-            if (quota <= 0) return showToast('今天已經送滿 5 個單字囉，明天再來挑戰好友！');
-
-            const checked = Array.from(document.querySelectorAll('.send-word-check:checked'));
-            if (!checked.length) return showToast('請至少勾選 1 個單字');
-            if (checked.length > quota) return showToast(`今日最多只能再送 ${quota} 個單字`);
-
-            const words = checked.map(cb => ({
-                jp: cb.dataset.jp || '',
-                kana: cb.dataset.kana || '',
-                meaning: cb.dataset.meaning || ''
-            }));
-            const toUid = document.getElementById('send-words-target-uid').value.trim();
-            const toCode = document.getElementById('send-words-target-code').value.trim();
+            if (!fbDb || !currentUser || currentUser.isAnonymous) return;
+            if (!selectedGiftWords.length) return showToast('請至少勾選 1 個單字');
+            const toUid = document.getElementById('send-words-target-uid').value;
             const message = document.getElementById('send-words-message').value.trim();
-
             try {
-                await addDoc(collection(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'wordGifts'), {
-                    fromUid: currentUser.uid,
-                    fromCode: myFriendCode,
-                    fromName: currentUser.displayName || (currentUser.email ? currentUser.email.split('@')[0] : '好友'),
+                await addDoc(collection(fbDb, 'word_gifts'), {
                     toUid,
-                    toCode,
+                    fromUid: currentUser.uid,
+                    fromName: currentUser.displayName || currentUser.email?.split('@')[0] || '好友',
                     message,
-                    words,
-                    completed: false,
+                    words: selectedGiftWords,
                     createdAt: Date.now()
                 });
                 const today = todayStr();
                 if (!state.sentWordsLog || state.sentWordsLog.date !== today) {
                     state.sentWordsLog = { date: today, count: 0 };
                 }
-                state.sentWordsLog.count += words.length;
+                state.sentWordsLog.count += selectedGiftWords.length;
                 persistState();
                 closeModal('modal-send-words');
-                showToast(`🎁 已送出 ${words.length} 個單字挑戰！（今日剩餘 ${getTodaySentQuotaRemaining()} 字）`);
+                showToast(`🎁 已送出 ${selectedGiftWords.length} 個單字挑戰！`);
             } catch (e) {
-                showToast('送出失敗：' + (e.message || e.code));
+                showToast('送出失敗：' + (e.message || '請檢查網路與權限'));
             }
         }
 
-        function startGiftQuiz(giftId) {
+        async function startWordGiftChallenge(giftId) {
             const gift = receivedGifts.find(g => g.id === giftId);
-            if (!gift || !(gift.words || []).length) return showToast('找不到此單字挑戰');
-            quizState = {
-                mode: 'gift',
-                giftId: gift.id,
-                giftFrom: gift.fromName || '好友',
-                items: gift.words.map((w, i) => ({ ...w, id: `gift_${i}` })),
-                index: 0,
-                score: 0,
-                answered: false,
-                deckId: null
-            };
-            renderQuizQuestion();
+            if (!gift || !Array.isArray(gift.words) || !gift.words.length) return;
+            const pool = getAllWords().length >= 4 ? getAllWords() : gift.words;
+            const items = gift.words.map(w => {
+                const others = pool.filter(x => x.meaning !== w.meaning).sort(() => Math.random() - 0.5).slice(0, 3);
+                const opts = [w, ...others].sort(() => Math.random() - 0.5);
+                return { word: w, options: opts };
+            });
+            quizState = { mode: 'gift_challenge', items, index: 0, score: 0, answered: false, deckId: null, giftId };
             showView('quiz');
+            renderQuizQuestion();
         }
 
-        function startParticleQuizDirect() {
-            openQuizSetupModal();
-            const radio = document.querySelector('input[name="quiz-mode"][value="particle"]');
-            if (radio) radio.checked = true;
-            startCustomQuiz();
+        async function dismissWordGift(giftId) {
+            if (!fbDb) return;
+            try { await deleteDoc(doc(fbDb, 'word_gifts', giftId)); } catch (e) {}
         }
 
-        async function startCustomQuiz() {
-            const deckId = document.getElementById('quiz-deck-select').value;
-            const mode = document.querySelector('input[name="quiz-mode"]:checked')?.value || 'choice';
-            const count = parseInt(document.getElementById('quiz-count-select').value, 10) || 10;
-            const rawPool = deckId === 'ALL'
-                ? getAllWords()
-                : (state.decks.find(d => d.id === deckId)?.words || []).map(w => ({ ...w, deckId }));
+        function renderFriendsView() {
+            const loggedIn = !!(currentUser && !currentUser.isAnonymous);
+            document.getElementById('friends-login-prompt').classList.toggle('hidden', loggedIn);
+            document.getElementById('friends-main-content').classList.toggle('hidden', !loggedIn);
+            if (!loggedIn) return;
 
-            closeModal('modal-quiz-setup');
+            document.getElementById('my-friend-code').textContent = myFriendCode || '------';
 
-            if (mode === 'particle') {
-                const sample = rawPool.sort(() => Math.random() - 0.5).slice(0, 12).map(w => w.jp).join('、');
-                showView('quiz');
-                document.getElementById('quiz-card').innerHTML = `<div class="text-center py-10 text-sm text-slate-500">✨ AI 正在動態生成助詞填空題...</div>`;
-                try {
-                    const res = await callGeminiJson(
-                        `你是一位日語老師。請參考這些單字（${sample || '図書館、本、読みます、学校、行きます'}）生成 ${Math.min(count, 5)} 題初級助詞填空選擇題，每題挖空一個助詞用「（　）」表示，以 JSON 回傳：{ "questions": [{ "sentence": "図書館（　）本を読みます。", "options": ["は", "で", "に", "を"], "answer": "で", "explanation": "一句話簡短解釋為什麼用で而不是其他助詞" }] }`
-                    );
-                    if (!res?.questions?.length) throw new Error('無法產生題目');
-                    quizState = { mode: 'particle', items: res.questions, index: 0, score: 0, answered: false, deckId };
-                    renderQuizQuestion();
-                } catch (e) {
-                    document.getElementById('quiz-card').innerHTML = `<div class="text-center py-8 text-sm text-rose-600">出題失敗：${escapeHtml(e.message || e)}</div>`;
+            // 收到的好友邀請
+            const reqBox = document.getElementById('friends-requests-box');
+            const reqList = document.getElementById('friends-requests-list');
+            if (pendingIncomingRequests.length) {
+                reqBox.classList.remove('hidden');
+                reqList.innerHTML = pendingIncomingRequests.map(r => `
+                    <div class="bg-white rounded-2xl p-3.5 border border-sky-200/70 flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="text-xs font-bold text-slate-900">${escapeHtml(r.fromName || '學習者')} <span class="font-mono text-slate-400">${escapeHtml(r.fromCode)}</span></div>
+                            <div class="text-[11px] text-slate-500">想加你為共學好友</div>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button onclick="rejectFriendRequest('${r.id}')" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-bold">婉拒</button>
+                            <button onclick="acceptFriendRequest('${r.id}')" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold">同意</button>
+                        </div>
+                    </div>
+                `).join('');
+            } else {
+                reqBox.classList.add('hidden');
+            }
+
+            // 我發出的邀請（待同意）
+            const outBox = document.getElementById('friends-outgoing-box');
+            const outList = document.getElementById('friends-outgoing-list');
+            if (pendingOutgoingRequests.length) {
+                outBox.classList.remove('hidden');
+                outList.innerHTML = pendingOutgoingRequests.map(r => {
+                    const p = friendsProfiles.find(x => x.code === r.otherCode);
+                    const name = p ? p.name : r.otherCode;
+                    return `
+                        <div class="flex items-center justify-between text-xs bg-white rounded-xl px-3 py-2 border border-slate-200/60">
+                            <span class="text-slate-700">已邀請 <strong>${escapeHtml(name)}</strong>（等待對方同意）</span>
+                            <button onclick="rejectFriendRequest('${r.id}')" class="text-[11px] text-slate-400 hover:text-rose-600 font-bold">取消</button>
+                        </div>
+                    `;
+                }).join('');
+            } else {
+                outBox.classList.add('hidden');
+            }
+
+            // 收到的提醒訊息
+            const nudgesBox = document.getElementById('friends-nudges-box');
+            const nudgesList = document.getElementById('friends-nudges-list');
+            if (receivedNudges.length) {
+                nudgesBox.classList.remove('hidden');
+                nudgesList.innerHTML = receivedNudges.map(n => `
+                    <div class="bg-white rounded-2xl p-3.5 border border-amber-200/70 flex items-start justify-between gap-2">
+                        <div class="space-y-0.5 min-w-0">
+                            <div class="text-xs font-bold text-slate-900">👋 ${escapeHtml(n.fromName || '好友')} 提醒你</div>
+                            <div class="text-xs text-slate-700">${escapeHtml(n.message)}</div>
+                        </div>
+                        <button onclick="dismissNudge('${n.id}')" class="text-[11px] font-bold text-slate-400 hover:text-slate-700 shrink-0 px-2 py-1">已讀</button>
+                    </div>
+                `).join('');
+            } else {
+                nudgesBox.classList.add('hidden');
+            }
+
+            // 收到的單字挑戰
+            const giftsBox = document.getElementById('friends-gifts-box');
+            const giftsList = document.getElementById('friends-gifts-list');
+            if (receivedGifts.length) {
+                giftsBox.classList.remove('hidden');
+                giftsList.innerHTML = receivedGifts.map(g => `
+                    <div class="bg-white rounded-2xl p-3.5 border border-violet-200/70 flex items-center justify-between gap-3">
+                        <div class="min-w-0 space-y-0.5">
+                            <div class="text-xs font-bold text-slate-900">🎁 ${escapeHtml(g.fromName || '好友')} 送來 ${g.words?.length || 0} 個單字挑戰</div>
+                            ${g.message ? `<div class="text-[11px] text-slate-600">「${escapeHtml(g.message)}」</div>` : ''}
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button onclick="dismissWordGift('${g.id}')" class="text-[11px] text-slate-400 hover:text-slate-600 px-1.5">略過</button>
+                            <button onclick="startWordGiftChallenge('${g.id}')" class="px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-[11px] font-bold">開始挑戰</button>
+                        </div>
+                    </div>
+                `).join('');
+            } else {
+                giftsBox.classList.add('hidden');
+            }
+
+            // 本週好友挑戰排行榜
+            const currentWk = getWeekKey();
+            document.getElementById('leaderboard-week-label').textContent = `週次 ${currentWk}`;
+            const myWkScore = ensureWeeklyChallenge().score || 0;
+            const boardEntries = [{
+                name: (currentUser.displayName || currentUser.email?.split('@')[0] || '我') + '（我）',
+                photoURL: currentUser.photoURL || '',
+                score: myWkScore,
+                isMe: true
+            }];
+            (state.friendCodes || []).forEach(code => {
+                const p = friendsProfiles.find(x => x.code === code);
+                if (p) {
+                    boardEntries.push({
+                        name: p.name || code,
+                        photoURL: p.photoURL || '',
+                        score: (p.weeklyWeekKey === currentWk ? (p.weeklyScore || 0) : 0),
+                        isMe: false
+                    });
                 }
+            });
+            boardEntries.sort((a, b) => b.score - a.score);
+            const medals = ['🥇', '🥈', '🥉'];
+            document.getElementById('friends-leaderboard-list').innerHTML = boardEntries.map((e, i) => `
+                <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl ${e.isMe ? 'bg-amber-50 border border-amber-200/70' : 'bg-slate-50'}">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <span class="w-6 text-center text-sm font-bold">${medals[i] || (i + 1)}</span>
+                        <span class="text-xs font-bold text-slate-900 truncate">${escapeHtml(e.name)}</span>
+                    </div>
+                    <span class="text-xs font-extrabold text-violet-700 shrink-0">${e.score} 分</span>
+                </div>
+            `).join('');
+
+            // 好友打卡列表
+            const today = todayStr();
+            const codes = state.friendCodes || [];
+            const listEl = document.getElementById('friends-list');
+            if (!codes.length) {
+                listEl.innerHTML = `<div class="col-span-full text-center py-10 bg-white rounded-3xl border border-dashed border-slate-300 text-slate-400 text-xs">還沒有好友喔，在上方輸入好友的 6 碼代碼送出邀請吧！</div>`;
                 return;
             }
+            listEl.innerHTML = codes.map(code => {
+                const p = friendsProfiles.find(x => x.code === code);
+                if (!p) {
+                    return `<div class="bg-white rounded-2xl p-4 border border-slate-200 flex items-center justify-between"><span class="text-xs text-slate-400 font-mono">代碼 ${escapeHtml(code)}（同步中...）</span><button onclick="removeFriend('${escapeHtml(code)}')" class="text-xs text-rose-500">移除</button></div>`;
+                }
+                const checkedToday = p.lastCheckIn === today;
+                return `
+                    <div class="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-sm space-y-3">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                ${p.photoURL ? `<img src="${escapeHtml(p.photoURL)}" class="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0">` : `<div class="w-9 h-9 rounded-full bg-slate-200 flex items-center justify-center text-xs font-bold text-slate-600 shrink-0">${escapeHtml((p.name || '友')[0])}</div>`}
+                                <div class="min-w-0">
+                                    <div class="text-sm font-bold text-slate-900 truncate">${escapeHtml(p.name)}</div>
+                                    <div class="text-[11px] font-bold ${checkedToday ? 'text-emerald-600' : 'text-rose-500'}">
+                                        ${checkedToday ? '✅ 今日已打卡' : '⏳ 今日尚未打卡'}・🔥 ${p.streak || 0} 天
+                                    </div>
+                                </div>
+                            </div>
+                            <button onclick="removeFriend('${escapeHtml(code)}')" title="移除好友" class="p-1.5 text-slate-300 hover:text-rose-500 transition shrink-0">✕</button>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button onclick="openNudgeModal('${p.uid}', '${escapeHtml(p.name).replace(/'/g, "\\'")}', '${escapeHtml(code)}')" class="py-2 rounded-xl ${checkedToday ? 'bg-slate-100 hover:bg-slate-200 text-slate-700' : 'bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/80'} text-xs font-bold transition">
+                                👋 戳一下
+                            </button>
+                            <button onclick="openSendWordsModal('${p.uid}', '${escapeHtml(p.name).replace(/'/g, "\\'")}', '${escapeHtml(code)}')" class="py-2 rounded-xl bg-violet-50 hover:bg-violet-100 text-violet-700 border border-violet-200/80 text-xs font-bold transition">
+                                🎁 送單字挑戰
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
 
-            const pool = rawPool.filter(w => (w.meaning || '').trim());
-            if (!pool.length) return showToast('所選範圍沒有可測驗的單字（請確認有填寫中文意思）');
-            quizState = {
-                mode, items: pool.sort(() => Math.random() - 0.5).slice(0, count),
-                index: 0, score: 0, answered: false, deckId
-            };
-            renderQuizQuestion();
+        function openQuizSetupModal(presetDeckId = null, presetMode = null) {
+            const sel = document.getElementById('quiz-deck-select');
+            sel.innerHTML = `<option value="all">全部單字本</option>` + state.decks.map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('');
+            sel.value = presetDeckId || currentDeckId || 'all';
+            if (presetMode) {
+                const r = document.querySelector(`input[name="quiz-mode"][value="${presetMode}"]`);
+                if (r) r.checked = true;
+            }
+            openModal('modal-quiz-setup');
+        }
+        function startParticleQuizDirect() {
+            openQuizSetupModal(currentDeckId || 'all', 'particle');
+        }
+        async function startCustomQuiz() {
+            const deckId = document.getElementById('quiz-deck-select').value;
+            const mode = document.querySelector('input[name="quiz-mode"]:checked').value;
+            const count = parseInt(document.getElementById('quiz-count-select').value, 10) || 10;
+            closeModal('modal-quiz-setup');
+
+            let pool = deckId === 'all' ? getAllWords() : (state.decks.find(d => d.id === deckId)?.words || []);
+            if (mode === 'particle') {
+                const key = requireGeminiKey();
+                if (!key) return;
+                await startAiParticleQuiz(pool, count, key);
+                return;
+            }
+            pool = pool.filter(w => w.pos !== '句型' && w.pos !== '助詞');
+            if (!pool.length) return showToast('目前範圍沒有可測驗的單字');
+            const shuffled = [...pool].sort(() => Math.random() - 0.5).slice(0, count);
+            quizState = { mode, items: shuffled, index: 0, score: 0, answered: false, deckId };
             showView('quiz');
+            renderQuizQuestion();
+        }
+
+        async function startAiParticleQuiz(pool, count, key) {
+            const wordsSample = pool.filter(w => w.pos !== '句型' && w.pos !== '助詞').sort(() => Math.random() - 0.5).slice(0, 12).map(w => w.jp).join('、');
+            const grammarSample = pool.filter(w => w.pos === '句型' || w.pos === '助詞').slice(0, 6).map(w => `${w.jp}(${w.meaning})`).join('、');
+            showView('quiz');
+            document.getElementById('quiz-progress-text').textContent = 'AI 出題中...';
+            document.getElementById('quiz-card').innerHTML = `<div class="py-12 text-center space-y-2"><div class="text-2xl animate-bounce">✨</div><div class="text-sm font-bold text-slate-700">正在根據你的單字與文法生成助詞填空題...</div></div>`;
+            try {
+                const prompt = `你是日文老師。請出 ${Math.min(count, 10)} 題「日文助詞填空」選擇題（N5~N4 程度）。
+可參考學生的單字：${wordsSample || '図書館、学校、本、食べる、行く、友達'}
+可參考學生的助詞/句型：${grammarSample || 'に、で、を、へ、は、が'}
+請嚴格只回傳 JSON 陣列格式，每個元素包含：
+{
+  "sentence": "含一個挖空 （　） 的日文句子",
+  "translation": "整句中文翻譯",
+  "answer": "正確助詞，例如 に",
+  "options": ["に", "で", "を", "は"],
+  "explanation": "一句話簡短說明為什麼用這個助詞"
+}`;
+                const data = await callGeminiJson(prompt, key);
+                if (!Array.isArray(data) || !data.length) throw new Error('題目格式錯誤');
+                quizState = { mode: 'particle', items: data, index: 0, score: 0, answered: false };
+                renderQuizQuestion();
+            } catch (e) {
+                showToast('AI 出題失敗：' + e.message);
+                showView('home');
+            }
         }
 
         function renderQuizQuestion() {
             const total = quizState.items.length;
-            const i = quizState.index;
-            if (i >= total) {
-                if (quizState.mode === 'gift' && quizState.giftId) {
-                    const earned = quizState.score;
-                    addMyWeeklyScore(earned);
-                    if (fbDb) {
-                        deleteDoc(doc(fbDb, 'artifacts', 'ika-vocab', 'public', 'data', 'wordGifts', quizState.giftId)).catch(() => {});
+            if (quizState.index >= total) {
+                if (quizState.mode === 'gift_challenge') {
+                    const wk = ensureWeeklyChallenge();
+                    wk.score = (wk.score || 0) + quizState.score;
+                    if (quizState.giftId && fbDb) {
+                        deleteDoc(doc(fbDb, 'word_gifts', quizState.giftId)).catch(() => {});
                     }
-                    document.getElementById('quiz-card').innerHTML = `
-                        <div class="text-center py-8 space-y-4">
-                            <div class="text-4xl">🏆</div>
-                            <h3 class="text-xl font-bold text-slate-900">好友挑戰完成！</h3>
-                            <p class="text-sm text-slate-600">來自 <strong>${escapeHtml(quizState.giftFrom || '好友')}</strong> 的挑戰：答對 <strong>${earned} / ${total}</strong> 題</p>
-                            <div class="inline-block px-4 py-1.5 rounded-full bg-violet-50 text-violet-700 text-xs font-extrabold">本週積分 +${earned} 分（目前共 ${getMyWeeklyScore()} 分）</div>
-                            <div>
-                                <button onclick="openFriendsView()" class="px-6 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-bold">查看排行榜</button>
-                            </div>
-                        </div>`;
-                    return;
+                    persistState();
                 }
-                document.getElementById('quiz-card').innerHTML = `
-                    <div class="text-center py-8 space-y-4">
-                        <div class="text-4xl">🎉</div>
-                        <h3 class="text-xl font-bold text-slate-900">測驗完成！</h3>
-                        <p class="text-sm text-slate-600">共作答 ${total} 題${quizState.mode !== 'flashcard' ? `，答對 ${quizState.score} 題` : ''}</p>
-                        <button onclick="showView('home')" class="px-6 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-bold">返回首頁</button>
-                    </div>`;
-                return;
-            }
-            document.getElementById('quiz-progress-text').textContent = `${i + 1} / ${total}`;
-            document.getElementById('quiz-progress-bar').style.width = `${Math.round(((i + 1) / total) * 100)}%`;
-            const item = quizState.items[i];
-            quizState.answered = false;
-
-            if (quizState.mode === 'particle') {
-                document.getElementById('quiz-card').innerHTML = `
-                    <div class="space-y-5">
-                        <div class="text-center py-4 space-y-2">
-                            <span class="px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-700 text-[11px] font-bold">✨ AI 助詞填空</span>
-                            <div class="text-2xl font-bold text-slate-900 font-jp pt-2">${escapeHtml(item.sentence)}</div>
-                        </div>
-                        <div class="grid grid-cols-2 gap-3" id="quiz-options">
-                            ${(item.options || []).map(opt => `
-                                <button onclick="answerParticleQuiz('${escapeHtml(opt).replace(/'/g, "\\'")}')" class="py-3.5 rounded-2xl border border-slate-200 hover:bg-slate-50 font-bold text-lg font-jp text-slate-900 transition">${escapeHtml(opt)}</button>
-                            `).join('')}
-                        </div>
-                        <div id="quiz-feedback" class="hidden"></div>
-                    </div>`;
-                return;
-            }
-
-            if (quizState.mode === 'flashcard') {
+                document.getElementById('quiz-progress-text').textContent = '完成';
+                document.getElementById('quiz-progress-bar').style.width = '100%';
                 document.getElementById('quiz-card').innerHTML = `
                     <div class="text-center py-6 space-y-4">
-                        <div class="text-3xl font-bold text-slate-900 font-jp">${escapeHtml(item.jp)}</div>
-                        <div id="fc-answer" class="hidden space-y-2 pt-4 border-t border-slate-100">
-                            <div class="text-sm text-slate-500 font-jp">${escapeHtml(item.kana || '')}</div>
-                            <div class="text-lg font-bold text-slate-900">${escapeHtml(item.meaning || '')}</div>
-                            ${item.example ? `<div class="text-xs text-slate-500 font-jp">${escapeHtml(item.example)}</div>` : ''}
-                        </div>
-                        <div id="fc-show-btn-wrap">
-                            <button onclick="document.getElementById('fc-answer').classList.remove('hidden'); document.getElementById('fc-show-btn-wrap').classList.add('hidden'); document.getElementById('fc-rate-wrap').classList.remove('hidden');" class="px-6 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-bold">顯示答案</button>
-                        </div>
-                        <div id="fc-rate-wrap" class="hidden grid grid-cols-3 gap-2 pt-2">
-                            <button onclick="rateWord('${item.id}', '${item.deckId}', 'weak')" class="py-2.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold">生疏</button>
-                            <button onclick="rateWord('${item.id}', '${item.deckId}', 'learning')" class="py-2.5 rounded-xl bg-amber-50 text-amber-700 text-xs font-bold">學習中</button>
-                            <button onclick="rateWord('${item.id}', '${item.deckId}', 'mastered')" class="py-2.5 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-bold">已精通</button>
-                        </div>
-                    </div>`;
-                return;
-            }
-            const all = [...getAllWords(), ...(quizState.mode === 'gift' ? quizState.items : [])];
-            const distractors = all.filter(w => w.meaning && w.meaning !== item.meaning).sort(() => Math.random() - 0.5).slice(0, 3).map(w => w.meaning);
-            const options = [item.meaning, ...distractors].sort(() => Math.random() - 0.5);
-            document.getElementById('quiz-card').innerHTML = `
-                <div class="space-y-5">
-                    <div class="text-center py-4 space-y-1">
-                        ${quizState.mode === 'gift' ? `<span class="px-2.5 py-0.5 rounded-full bg-violet-50 text-violet-700 text-[11px] font-bold">🎁 ${escapeHtml(quizState.giftFrom || '好友')} 的挑戰</span>` : ''}
-                        <div class="text-3xl font-bold text-slate-900 font-jp pt-1">${escapeHtml(item.jp)}</div>
-                        ${item.kana ? `<div class="text-sm text-slate-500 font-jp">${escapeHtml(item.kana)}</div>` : ''}
-                    </div>
-                    <div class="grid grid-cols-1 gap-2.5" id="quiz-options">
-                        ${options.map(opt => `
-                            <button onclick="answerChoice('${escapeHtml(opt).replace(/'/g, "\\'")}', '${escapeHtml(item.meaning).replace(/'/g, "\\'")}')" class="py-3 px-4 rounded-2xl border border-slate-200 hover:bg-slate-50 text-sm font-bold text-slate-800 text-left transition">${escapeHtml(opt)}</button>
-                        `).join('')}
-                    </div>
-                    <div id="quiz-feedback" class="hidden"></div>
-                </div>`;
-        }
-
-        async function callGeminiJson(promptText) {
-            const apiKey = requireGeminiKey();
-            if (!apiKey) throw new Error('尚未設定 Gemini API Key');
-            const models = ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
-            let lastErr = null;
-            for (const model of models) {
-                try {
-                    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-                    const res = await fetch(url, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            contents: [{ parts: [{ text: promptText }] }],
-                            generationConfig: { responseMimeType: 'application/json' }
-                        })
-                    });
-                    if (!res.ok) {
-                        const err = await res.json().catch(() => ({}));
-                        lastErr = new Error(err?.error?.message || `HTTP ${res.status}`);
-                        continue;
-                    }
-                    const data = await res.json();
-                    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
-                    return JSON.parse(text.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim());
-                } catch (e) {
-                    lastErr = e;
-                }
-            }
-            throw lastErr || new Error('AI 服務暫時無法使用');
-        }
-
-        async function autoFillWordWithAi() {
-            const input = document.getElementById('input-word-jp').value.trim();
-            if (!input) return showToast('請先輸入日文單字、假名或中文');
-            const btn = document.getElementById('btn-ai-autofill');
-            if (btn) { btn.disabled = true; btn.textContent = '⏳ 查詢中...'; }
-            try {
-                const pos = document.getElementById('input-word-pos').value;
-                const data = await callGeminiJson(
-                    `請查詢日文單字或助詞「${input}」（詞性提示：${pos || '自動判斷'}），以 JSON 回傳：{ "jp": "標準日文寫法", "kana": "假名讀音", "masu": "若為動詞請填ます形否則空字串", "pos": "名詞/一類動詞/二類動詞/三類動詞/い形容詞/な形容詞/副詞/句型/助詞/其他", "meaning": "簡明繁體中文意思", "example": "一則簡短日文例句。(繁體中文翻譯。)", "confuse": "若為助詞可填易混淆說明否則空字串" }`
-                );
-                if (data.jp) document.getElementById('input-word-jp').value = data.jp;
-                if (data.kana) document.getElementById('input-word-kana').value = data.kana;
-                if (data.masu) document.getElementById('input-word-masu').value = data.masu;
-                if (data.pos && !pos) document.getElementById('input-word-pos').value = data.pos;
-                if (data.meaning) document.getElementById('input-word-meaning').value = data.meaning;
-                if (data.example) document.getElementById('input-word-example').value = data.example;
-                if (data.confuse) document.getElementById('input-word-confuse').value = data.confuse;
-                toggleGrammarFields();
-                checkDuplicateWord();
-                showToast('✨ AI 已自動填寫完成！');
-            } catch (e) {
-                showToast('AI 填寫失敗：' + (e.message || e));
-            } finally {
-                if (btn) { btn.disabled = false; btn.textContent = '✨ AI 智慧填寫'; }
-            }
-        }
-
-        async function generateAiExample(isGrammar = false) {
-            const target = isGrammar
-                ? document.getElementById('input-word-formula').value.trim()
-                : document.getElementById('input-word-jp').value.trim();
-            if (!target) return showToast(isGrammar ? '請先輸入句型公式' : '請先輸入日文單字');
-            try {
-                if (isGrammar) {
-                    const data = await callGeminiJson(
-                        `請為日文句型「${target}」造 2 句實用的對照例句，每句附繁體中文翻譯，以 JSON 回傳：{ "examples": ["例句1。(翻譯1。)", "例句2。(翻譯2。)"] }`
-                    );
-                    if (Array.isArray(data.examples)) {
-                        document.getElementById('input-word-examples').value = data.examples.join('\n');
-                        showToast('✨ 已生成對照例句');
-                    }
-                } else {
-                    const data = await callGeminiJson(
-                        `請為日文單字「${target}」造 1 句簡短實用的初級日文例句並附繁體中文翻譯，以 JSON 回傳：{ "example": "日文例句。(繁體中文翻譯。)" }`
-                    );
-                    if (data.example) {
-                        document.getElementById('input-word-example').value = data.example;
-                        showToast('✨ 已生成例句');
-                    }
-                }
-            } catch (e) {
-                showToast('生成例句失敗：' + (e.message || e));
-            }
-        }
-
-        function openTranslateModal() {
-            const sel = document.getElementById('translate-target-deck');
-            if (sel) {
-                sel.innerHTML = state.decks.length
-                    ? state.decks.map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('')
-                    : `<option value="">（尚未建立單字本）</option>`;
-            }
-            document.getElementById('translate-result')?.classList.add('hidden');
-            openModal('modal-translate');
-        }
-
-        async function runAiTranslate() {
-            const text = document.getElementById('translate-input').value.trim();
-            if (!text) return showToast('請輸入要翻譯的中文句子');
-            const btn = document.getElementById('btn-run-translate');
-            const resBox = document.getElementById('translate-result');
-            if (btn) { btn.disabled = true; btn.textContent = '⏳ 翻譯中...'; }
-            try {
-                const data = await callGeminiJson(
-                    `請將這句中文「${text}」翻譯成自然的日文，並拆解其中的重要單字，以 JSON 回傳：{ "jp": "日文翻譯", "kana": "假名讀音", "words": [{ "jp": "單字", "kana": "讀音", "pos": "詞性", "meaning": "中文意思" }] }`
-                );
-                window._lastTranslateWords = Array.isArray(data.words) ? data.words : [];
-                resBox.innerHTML = `
-                    <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1">
-                        <div class="text-base font-bold text-slate-900 font-jp">${escapeHtml(data.jp || '')}</div>
-                        <div class="text-xs text-slate-500 font-jp">${escapeHtml(data.kana || '')}</div>
-                    </div>
-                    <div class="space-y-2">
-                        <div class="text-xs font-bold text-slate-600">拆解單字（點擊加入單字本）</div>
-                        ${(data.words || []).map((w, i) => `
-                            <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white border border-slate-200/70">
-                                <div class="min-w-0">
-                                    <div class="text-sm font-bold text-slate-900 font-jp">${escapeHtml(w.jp)} <span class="text-xs font-normal text-slate-400">${escapeHtml(w.kana || '')}</span></div>
-                                    <div class="text-xs text-slate-600">${escapeHtml(w.meaning || '')}</div>
-                                </div>
-                                <button onclick="addTranslatedWord(${i})" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold shrink-0">＋ 加入</button>
-                            </div>
-                        `).join('')}
+                        <div class="text-4xl">🎉</div>
+                        <h2 class="text-xl font-bold text-slate-900">${quizState.mode === 'gift_challenge' ? '挑戰完成！' : '測驗完成！'}</h2>
+                        <p class="text-sm text-slate-600">答對 <span class="font-bold text-slate-900">${quizState.score}</span> / ${total} 題${quizState.mode === 'gift_challenge' ? `<br><span class="text-violet-700 font-bold">本週排行榜積分 +${quizState.score} 分！</span>` : ''}</p>
+                        <button onclick="showView('${quizState.mode === 'gift_challenge' ? 'friends' : 'home'}')" class="px-6 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold">${quizState.mode === 'gift_challenge' ? '返回排行榜' : '返回單字本'}</button>
                     </div>
                 `;
-                resBox.classList.remove('hidden');
-            } catch (e) {
-                showToast('翻譯失敗：' + (e.message || e));
-            } finally {
-                if (btn) { btn.disabled = false; btn.textContent = '翻譯並拆解'; }
+                return;
             }
-        }
+            const pct = Math.round(((quizState.index + 1) / total) * 100);
+            document.getElementById('quiz-progress-text').textContent = `${quizState.index + 1} / ${total}`;
+            document.getElementById('quiz-progress-bar').style.width = `${pct}%`;
+            quizState.answered = false;
 
-        function addTranslatedWord(idx) {
-            const w = (window._lastTranslateWords || [])[idx];
-            if (!w) return;
-            const deckId = document.getElementById('translate-target-deck')?.value;
-            let deck = state.decks.find(d => d.id === deckId) || state.decks[0];
-            if (!deck) {
-                deck = { id: uid(), name: '我的單字本', description: '', words: [] };
-                state.decks.unshift(deck);
-            }
-            deck.words.unshift({
-                id: uid(),
-                jp: w.jp || '',
-                kana: w.kana || '',
-                pos: w.pos || '',
-                meaning: w.meaning || '',
-                example: '',
-                starred: false,
-                level: 'new'
-            });
-            recordDailyActivity('added');
-            persistState();
-            renderHome();
-            showToast(`已將「${w.jp}」加入「${deck.name}」`);
-        }
-
-        function openQuizSetupModal(presetDeckId = null) {
-            const sel = document.getElementById('quiz-deck-select');
-            if (sel) {
-                sel.innerHTML = `<option value="ALL">全部單字本</option>` +
-                    state.decks.map(d => `<option value="${d.id}">${escapeHtml(d.name)} (${(d.words || []).length}字)</option>`).join('');
-                if (presetDeckId) sel.value = presetDeckId;
-            }
-            openModal('modal-quiz-setup');
-        }
-
-        function startSmartReview() {
-            const weakWords = getAllWords().filter(w => (w.meaning || '').trim() && getWordLevel(w) !== 'mastered');
-            if (!weakWords.length) return showToast('目前沒有待複習的單字！');
-            quizState = {
-                mode: 'choice',
-                items: weakWords.sort(() => Math.random() - 0.5).slice(0, 10),
-                index: 0,
-                score: 0,
-                answered: false,
-                deckId: 'ALL'
-            };
-            renderQuizQuestion();
-            showView('quiz');
-        }
-
-        function answerParticleQuiz(selected) {
-            if (quizState.answered) return;
-            quizState.answered = true;
-            const item = quizState.items[quizState.index];
-            const ok = selected === item.answer;
-            if (ok) quizState.score++;
-            recordDailyActivity('reviewed');
-            const fb = document.getElementById('quiz-feedback');
-            fb.className = `p-4 rounded-2xl space-y-2 ${ok ? 'bg-emerald-50 text-emerald-900' : 'bg-rose-50 text-rose-900'}`;
-            fb.innerHTML = `
-                <div class="text-sm font-bold">${ok ? '✅ 答對了！' : `❌ 正確答案是：${escapeHtml(item.answer)}`}</div>
-                <div class="text-xs leading-relaxed">${escapeHtml(item.explanation || '')}</div>
-                <button onclick="nextQuizQuestion()" class="mt-2 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">下一題 →</button>
-            `;
-            fb.classList.remove('hidden');
-        }
-
-        function answerChoice(selected, correct) {
-            if (quizState.answered) return;
-            quizState.answered = true;
-            const item = quizState.items[quizState.index];
-            const ok = selected === correct;
-            if (ok) quizState.score++;
-            if (quizState.mode === 'gift') {
-                recordDailyActivity('reviewed');
+            const card = document.getElementById('quiz-card');
+            if (quizState.mode === 'gift_challenge') {
+                const it = quizState.items[quizState.index];
+                const w = it.word;
+                card.innerHTML = `
+                    <div class="text-center space-y-2">
+                        <span class="px-2.5 py-1 rounded-full bg-violet-50 text-violet-700 text-[11px] font-bold">🎁 好友單字挑戰</span>
+                        <div class="text-3xl font-bold text-slate-900 font-jp pt-2">${escapeHtml(w.jp)}</div>
+                        ${w.kana && w.kana !== w.jp ? `<div class="text-sm text-slate-500 font-jp">${escapeHtml(w.kana)}</div>` : ''}
+                    </div>
+                    <div class="grid grid-cols-1 gap-2.5">
+                        ${it.options.map(opt => `
+                            <button onclick="answerChoice(this, ${opt.meaning === w.meaning})" class="quiz-opt w-full p-3.5 rounded-2xl border border-slate-200 hover:bg-slate-50 text-sm font-medium text-slate-800 transition text-left">${escapeHtml(opt.meaning)}</button>
+                        `).join('')}
+                    </div>
+                    <div id="quiz-next-wrap" class="hidden pt-2 text-right">
+                        <button onclick="nextQuizQuestion()" class="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold">下一題 →</button>
+                    </div>
+                `;
+            } else if (quizState.mode === 'particle') {
+                const q = quizState.items[quizState.index];
+                const opts = [...(q.options || [])].sort(() => Math.random() - 0.5);
+                card.innerHTML = `
+                    <div class="space-y-2 text-center">
+                        <span class="px-2.5 py-1 rounded-full bg-sky-50 text-sky-700 text-[11px] font-bold">✨ 助詞填空</span>
+                        <div class="text-2xl sm:text-3xl font-bold text-slate-900 font-jp pt-2">${escapeHtml(q.sentence)}</div>
+                        <div class="text-xs text-slate-500">${escapeHtml(q.translation)}</div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        ${opts.map(opt => `
+                            <button onclick="answerParticle(this, '${escapeHtml(opt)}', '${escapeHtml(q.answer)}')" class="particle-opt py-3.5 rounded-2xl border-2 border-slate-200 hover:border-slate-900 text-lg font-bold font-jp text-slate-800 transition">${escapeHtml(opt)}</button>
+                        `).join('')}
+                    </div>
+                    <div id="particle-feedback" class="hidden p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-2">
+                        <div id="particle-feedback-text" class="leading-relaxed"></div>
+                        <button onclick="nextQuizQuestion()" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">下一題 →</button>
+                    </div>
+                `;
+            } else if (quizState.mode === 'flashcard') {
+                const w = quizState.items[quizState.index];
+                card.innerHTML = `
+                    <div class="text-center space-y-3 py-6">
+                        <div class="text-3xl font-bold text-slate-900 font-jp">${escapeHtml(w.jp)}</div>
+                        <button onclick="speakJp('${escapeHtml(w.jp).replace(/'/g, "\\'")}')" class="px-3 py-1 rounded-full bg-slate-100 text-xs text-slate-600">🔊 發音</button>
+                        <div id="fc-answer" class="hidden pt-4 border-t border-slate-100 space-y-1">
+                            ${w.kana ? `<div class="text-sm text-slate-500 font-jp">${escapeHtml(w.kana)}</div>` : ''}
+                            <div class="text-lg font-bold text-slate-900">${escapeHtml(w.meaning)}</div>
+                            ${w.example ? `<div class="text-xs text-slate-500 font-jp pt-1">${escapeHtml(w.example)}</div>` : ''}
+                        </div>
+                    </div>
+                    <div id="fc-show-wrap" class="text-center">
+                        <button onclick="document.getElementById('fc-answer').classList.remove('hidden'); this.parentElement.classList.add('hidden'); document.getElementById('fc-rate-wrap').classList.remove('hidden');" class="w-full py-3 rounded-2xl bg-slate-900 text-white text-sm font-bold">顯示答案</button>
+                    </div>
+                    <div id="fc-rate-wrap" class="hidden grid grid-cols-3 gap-2">
+                        <button onclick="rateWord('${w.id}', 'weak')" class="py-2.5 rounded-xl bg-rose-50 text-rose-700 font-bold text-xs">生疏</button>
+                        <button onclick="rateWord('${w.id}', 'learning')" class="py-2.5 rounded-xl bg-amber-50 text-amber-700 font-bold text-xs">學習中</button>
+                        <button onclick="rateWord('${w.id}', 'mastered')" class="py-2.5 rounded-xl bg-emerald-50 text-emerald-700 font-bold text-xs">已精通</button>
+                    </div>
+                `;
             } else {
-                rateWordInternal(item.id, item.deckId, ok ? 'mastered' : 'weak');
+                const w = quizState.items[quizState.index];
+                const all = getAllWords().filter(x => x.id !== w.id && x.pos !== '句型' && x.pos !== '助詞');
+                const distractors = all.sort(() => Math.random() - 0.5).slice(0, 3);
+                const opts = [w, ...distractors].sort(() => Math.random() - 0.5);
+                card.innerHTML = `
+                    <div class="text-center space-y-2">
+                        <div class="text-3xl font-bold text-slate-900 font-jp">${escapeHtml(w.jp)}</div>
+                        ${w.kana ? `<div class="text-sm text-slate-500 font-jp">${escapeHtml(w.kana)}</div>` : ''}
+                    </div>
+                    <div class="grid grid-cols-1 gap-2.5">
+                        ${opts.map(opt => `
+                            <button onclick="answerChoice(this, ${opt.id === w.id})" class="quiz-opt w-full p-3.5 rounded-2xl border border-slate-200 hover:bg-slate-50 text-sm font-medium text-slate-800 transition text-left">${escapeHtml(opt.meaning)}</button>
+                        `).join('')}
+                    </div>
+                    <div id="quiz-next-wrap" class="hidden pt-2 text-right">
+                        <button onclick="nextQuizQuestion()" class="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold">下一題 →</button>
+                    </div>
+                `;
             }
-            const fb = document.getElementById('quiz-feedback');
-            fb.className = `p-4 rounded-2xl flex items-center justify-between gap-2 ${ok ? 'bg-emerald-50 text-emerald-900' : 'bg-rose-50 text-rose-900'}`;
-            fb.innerHTML = `
-                <div class="text-sm font-bold">${ok ? '✅ 答對了！' : `❌ 正確答案：${escapeHtml(correct)}`}</div>
-                <button onclick="nextQuizQuestion()" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold shrink-0">下一題 →</button>
-            `;
-            fb.classList.remove('hidden');
         }
-
-        function rateWordInternal(wordId, deckId, level) {
-            const d = state.decks.find(x => x.id === deckId);
-            const w = d?.words.find(x => x.id === wordId);
-            if (w) w.level = level;
+        function answerChoice(btn, isCorrect) {
+            if (quizState.answered) return;
+            quizState.answered = true;
+            if (isCorrect) {
+                quizState.score++;
+                btn.classList.add('bg-emerald-50', 'border-emerald-500', 'text-emerald-800');
+            } else {
+                btn.classList.add('bg-rose-50', 'border-rose-500', 'text-rose-800');
+            }
+            recordDailyActivity('reviewed');
+            persistState();
+            document.getElementById('quiz-next-wrap').classList.remove('hidden');
+        }
+        function answerParticle(btn, selected, answer) {
+            if (quizState.answered) return;
+            quizState.answered = true;
+            const q = quizState.items[quizState.index];
+            document.querySelectorAll('.particle-opt').forEach(b => {
+                if (b.textContent === answer) b.classList.add('bg-emerald-50', 'border-emerald-500', 'text-emerald-800');
+            });
+            if (selected === answer) {
+                quizState.score++;
+            } else {
+                btn.classList.add('bg-rose-50', 'border-rose-500', 'text-rose-800');
+            }
+            document.getElementById('particle-feedback-text').innerHTML = `<strong>${selected === answer ? '✅ 答對了！' : `❌ 正確答案是「${escapeHtml(answer)}」`}</strong><br>${escapeHtml(q.explanation || '')}`;
+            document.getElementById('particle-feedback').classList.remove('hidden');
             recordDailyActivity('reviewed');
             persistState();
         }
-        function rateWord(wordId, deckId, level) {
-            rateWordInternal(wordId, deckId, level);
+        function rateWord(wordId, level) {
+            state.decks.forEach(d => {
+                const w = d.words.find(x => x.id === wordId);
+                if (w) w.level = level;
+            });
+            if (level === 'mastered') quizState.score++;
+            recordDailyActivity('reviewed');
+            persistState();
             nextQuizQuestion();
         }
         function nextQuizQuestion() {
@@ -4113,17 +3794,300 @@
             renderQuizQuestion();
         }
 
-        function openSettingsModal() {
-            const input = document.getElementById('input-gemini-key');
-            if (input) input.value = getGeminiKey();
-            openModal('modal-settings');
+        async function callGeminiJson(prompt, key) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`;
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const json = await res.json();
+            const text = json.candidates?.[0]?.content?.parts?.[0]?.text || '';
+            const cleaned = text.replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim();
+            return JSON.parse(cleaned);
         }
-        function saveSettings() {
-            const key = document.getElementById('input-gemini-key').value.trim();
-            if (key) localStorage.setItem('gemini_api_key', key);
-            else localStorage.removeItem('gemini_api_key');
-            closeModal('modal-settings');
-            showToast('設定已儲存');
+
+        async function callGeminiMultimodalJson(prompt, base64Data, mimeType, key) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`;
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{
+                        parts: [
+                            { text: prompt },
+                            { inline_data: { mime_type: mimeType, data: base64Data } }
+                        ]
+                    }]
+                })
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const json = await res.json();
+            const text = json.candidates?.[0]?.content?.parts?.[0]?.text || '';
+            const cleaned = text.replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim();
+            return JSON.parse(cleaned);
+        }
+
+        let aiImportFile = null;
+        let aiImportParsedWords = [];
+
+        function openAiImportModal() {
+            if (!state.decks.length) {
+                state.decks.unshift({ id: uid(), name: 'AI 匯入單字', description: '由 PDF 或照片辨識匯入', words: [] });
+                persistState();
+            }
+            const sel = document.getElementById('ai-import-target-deck');
+            sel.innerHTML = state.decks.map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('');
+            if (currentDeckId) sel.value = currentDeckId;
+            aiImportFile = null;
+            aiImportParsedWords = [];
+            document.getElementById('ai-import-filename').textContent = '尚未選擇檔案';
+            document.getElementById('ai-import-status').classList.add('hidden');
+            document.getElementById('ai-import-preview').classList.add('hidden');
+            document.getElementById('btn-ai-import-confirm').classList.add('hidden');
+            openModal('modal-ai-import');
+        }
+
+        function handleAiImportFileSelect(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            if (file.size > 15 * 1024 * 1024) {
+                showToast('檔案請小於 15MB');
+                return;
+            }
+            aiImportFile = file;
+            document.getElementById('ai-import-filename').textContent = `${file.name}（${(file.size / 1024).toFixed(0)} KB）`;
+        }
+
+        function fileToBase64(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => {
+                    const result = String(reader.result || '');
+                    resolve(result.split(',')[1] || '');
+                };
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
+
+        async function runAiImportParse() {
+            if (!aiImportFile) return showToast('請先選擇 PDF 或照片檔案');
+            const key = requireGeminiKey();
+            if (!key) return;
+            const btn = document.getElementById('btn-ai-import-parse');
+            const statusEl = document.getElementById('ai-import-status');
+            btn.disabled = true;
+            btn.textContent = '辨識中...';
+            statusEl.textContent = '✨ AI 正在辨識檔案中的日文單字，請稍候...';
+            statusEl.classList.remove('hidden');
+            document.getElementById('ai-import-preview').classList.add('hidden');
+            document.getElementById('btn-ai-import-confirm').classList.add('hidden');
+            try {
+                const base64Data = await fileToBase64(aiImportFile);
+                const mimeType = aiImportFile.type || (aiImportFile.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg');
+                const prompt = `請從這份檔案（PDF 或照片）中提取所有日文單字與中文解釋。
+請嚴格只回傳 JSON 陣列格式，每個元素為：
+{"jp":"日文單字","kana":"平假名讀音","masu":"動詞禮貌形(無則空字串)","pos":"詞性(名詞/一類動詞/二類動詞/三類動詞/い形容詞/な形容詞/副詞/助詞/其他)","meaning":"繁體中文意思","example":"簡短例句(可空字串)"}
+若檔案中有多個單字請全部列出，不要遺漏。`;
+                const data = await callGeminiMultimodalJson(prompt, base64Data, mimeType, key);
+                if (!Array.isArray(data) || !data.length) throw new Error('沒有辨識到日文單字');
+                aiImportParsedWords = data.map(w => ({ ...w, checked: true }));
+                statusEl.classList.add('hidden');
+                renderAiImportPreview();
+            } catch (e) {
+                statusEl.textContent = `辨識失敗：${e.message || '請確認檔案清晰度與 API Key'}`;
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '✨ 開始辨識';
+            }
+        }
+
+        function renderAiImportPreview() {
+            const box = document.getElementById('ai-import-preview');
+            const list = document.getElementById('ai-import-list');
+            const countEl = document.getElementById('ai-import-count');
+            const confirmBtn = document.getElementById('btn-ai-import-confirm');
+            const checkedCount = aiImportParsedWords.filter(w => w.checked).length;
+            countEl.textContent = `共辨識 ${aiImportParsedWords.length} 個單字（已勾選 ${checkedCount} 個）`;
+            list.innerHTML = aiImportParsedWords.map((w, i) => `
+                <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 cursor-pointer hover:bg-slate-100/70 transition">
+                    <input type="checkbox" ${w.checked ? 'checked' : ''} onchange="aiImportParsedWords[${i}].checked = this.checked; renderAiImportPreview();" class="mt-1 accent-slate-900">
+                    <div class="min-w-0 flex-1 space-y-0.5">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="font-bold text-xs text-slate-900 font-jp">${escapeHtml(w.jp || '')}</span>
+                            ${w.kana ? `<span class="text-[11px] text-slate-500 font-jp">${escapeHtml(w.kana)}</span>` : ''}
+                            ${w.pos ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold ${posBadgeClass(w.pos)}">${escapeHtml(w.pos)}</span>` : ''}
+                        </div>
+                        <div class="text-xs text-slate-700">${escapeHtml(w.meaning || '')}</div>
+                    </div>
+                </label>
+            `).join('');
+            box.classList.remove('hidden');
+            confirmBtn.classList.toggle('hidden', checkedCount === 0);
+            confirmBtn.textContent = `匯入勾選單字（${checkedCount}）`;
+        }
+
+        function toggleAllAiImportChecks() {
+            const allChecked = aiImportParsedWords.every(w => w.checked);
+            aiImportParsedWords.forEach(w => { w.checked = !allChecked; });
+            renderAiImportPreview();
+        }
+
+        function confirmAiImportWords() {
+            const targetId = document.getElementById('ai-import-target-deck').value;
+            const d = state.decks.find(x => x.id === targetId);
+            if (!d) return;
+            const toAdd = aiImportParsedWords.filter(w => w.checked && w.jp && w.meaning);
+            if (!toAdd.length) return showToast('請至少勾選 1 個單字');
+            toAdd.forEach(w => {
+                d.words.unshift({
+                    id: uid(),
+                    jp: String(w.jp).trim(),
+                    kana: String(w.kana || '').trim(),
+                    masu: String(w.masu || '').trim(),
+                    pos: String(w.pos || '').trim(),
+                    meaning: String(w.meaning).trim(),
+                    example: String(w.example || '').trim(),
+                    starred: false,
+                    level: 'new'
+                });
+                recordDailyActivity('added');
+            });
+            persistState();
+            closeModal('modal-ai-import');
+            showToast(`已成功匯入 ${toAdd.length} 個單字至「${d.name}」`);
+            openDeck(d.id);
+        }
+
+        async function autoFillWordWithAi() {
+            const raw = document.getElementById('input-word-jp').value.trim();
+            if (!raw) return showToast('請先輸入日文單字、助詞或中文');
+            const key = requireGeminiKey();
+            if (!key) return;
+            const currentPos = document.getElementById('input-word-pos').value;
+            const btn = document.getElementById('btn-ai-autofill');
+            btn.disabled = true;
+            btn.textContent = '填入中...';
+            try {
+                if (currentPos === '助詞') {
+                    const data = await callGeminiJson(`請解釋日文助詞「${raw}」的一種最常用用法，嚴格只回傳 JSON：{"jp":"${raw}","meaning":"使用時機（繁體中文簡潔說明）","example":"日文例句。(中文翻譯。)","confuse":"易混淆助詞一句話提醒"}`, key);
+                    if (data.meaning) document.getElementById('input-word-meaning').value = data.meaning;
+                    if (data.example) document.getElementById('input-word-example').value = data.example;
+                    if (data.confuse) document.getElementById('input-word-confuse').value = data.confuse;
+                } else {
+                    const data = await callGeminiJson(`請分析「${raw}」並回傳繁體中文的日文單字卡 JSON，嚴格只回傳 JSON：{"jp":"日文單字","kana":"平假名讀音","masu":"動詞禮貌形(非動詞留空)","pos":"名詞/一類動詞/二類動詞/三類動詞/い形容詞/な形容詞/副詞/助詞/其他","meaning":"繁體中文意思","example":"簡短日文例句。(中文翻譯。)"}`, key);
+                    if (data.jp) document.getElementById('input-word-jp').value = data.jp;
+                    if (data.kana) document.getElementById('input-word-kana').value = data.kana;
+                    if (data.masu) document.getElementById('input-word-masu').value = data.masu;
+                    if (data.pos) document.getElementById('input-word-pos').value = data.pos;
+                    if (data.meaning) document.getElementById('input-word-meaning').value = data.meaning;
+                    if (data.example) document.getElementById('input-word-example').value = data.example;
+                    toggleGrammarFields();
+                    checkDuplicateWord();
+                }
+                showToast('AI 已自動填寫完成！');
+            } catch (e) {
+                showToast('AI 填寫失敗：' + e.message);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '✨ AI 智慧填寫';
+            }
+        }
+
+        async function generateAiExample(isGrammar) {
+            const key = requireGeminiKey();
+            if (!key) return;
+            const target = isGrammar
+                ? (document.getElementById('input-word-formula').value.trim() || document.getElementById('input-word-meaning').value.trim())
+                : document.getElementById('input-word-jp').value.trim();
+            if (!target) return showToast('請先輸入內容');
+            try {
+                if (isGrammar) {
+                    const data = await callGeminiJson(`請針對日文句型「${target}」造 2 個實用的對照例句，嚴格只回傳 JSON 陣列：["例句1(中文翻譯)","例句2(中文翻譯)"]`, key);
+                    if (Array.isArray(data)) document.getElementById('input-word-examples').value = data.join('\n');
+                } else {
+                    const data = await callGeminiJson(`請針對「${target}」造 1 個自然簡短的日文例句，嚴格只回傳 JSON：{"example":"日文例句。(中文翻譯。)"}`, key);
+                    if (data.example) document.getElementById('input-word-example').value = data.example;
+                }
+                showToast('已生成 AI 例句');
+            } catch (e) {
+                showToast('生成失敗：' + e.message);
+            }
+        }
+
+        function openTranslateModal() {
+            const sel = document.getElementById('translate-target-deck');
+            sel.innerHTML = state.decks.map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('');
+            if (currentDeckId) sel.value = currentDeckId;
+            document.getElementById('translate-result').classList.add('hidden');
+            openModal('modal-translate');
+        }
+        async function runAiTranslate() {
+            const text = document.getElementById('translate-input').value.trim();
+            if (!text) return showToast('請輸入要翻譯的中文句子');
+            const key = requireGeminiKey();
+            if (!key) return;
+            const btn = document.getElementById('btn-run-translate');
+            btn.disabled = true;
+            btn.textContent = '解析中...';
+            try {
+                const prompt = `將這句中文翻成自然道地的日文，並拆解其中關鍵單字與主要文法句型。嚴格只回傳 JSON：
+{"ja":"日文翻譯","kana":"全平假名讀音","words":[{"jp":"單字","kana":"假名","pos":"詞性","meaning":"中文意思"}],"grammar":{"formula":"句型公式","meaning":"用法說明"}}
+中文句子：${text}`;
+                const data = await callGeminiJson(prompt, key);
+                const resEl = document.getElementById('translate-result');
+                resEl.classList.remove('hidden');
+                resEl.innerHTML = `
+                    <div class="p-4 rounded-2xl bg-slate-50 space-y-1">
+                        <div class="flex items-center justify-between">
+                            <span class="text-base font-bold text-slate-900 font-jp">${escapeHtml(data.ja)}</span>
+                            <button onclick="speakJp('${escapeHtml(data.ja).replace(/'/g, "\\'")}')" class="p-1.5 rounded-full bg-white border border-slate-200 text-xs">🔊</button>
+                        </div>
+                        <div class="text-xs text-slate-500 font-jp">${escapeHtml(data.kana || '')}</div>
+                    </div>
+                    ${data.grammar?.formula ? `
+                        <div class="p-3.5 rounded-2xl bg-violet-50 border border-violet-100 flex items-center justify-between gap-2">
+                            <div>
+                                <div class="text-xs font-bold text-violet-900 font-jp">${escapeHtml(data.grammar.formula)}</div>
+                                <div class="text-[11px] text-violet-700">${escapeHtml(data.grammar.meaning)}</div>
+                            </div>
+                            <button onclick='quickAddFromTranslate(${JSON.stringify({ jp: data.grammar.formula, formula: data.grammar.formula, pos: '句型', meaning: data.grammar.meaning, examples: [data.ja + ' (' + text + ')'] })})' class="px-2.5 py-1.5 rounded-xl bg-violet-600 text-white text-[11px] font-bold shrink-0">＋ 句型</button>
+                        </div>
+                    ` : ''}
+                    <div class="space-y-2">
+                        <div class="text-xs font-bold text-slate-600">拆解單字</div>
+                        ${(data.words || []).map(w => `
+                            <div class="flex items-center justify-between p-2.5 rounded-xl border border-slate-200">
+                                <div>
+                                    <span class="font-bold text-sm text-slate-900 font-jp">${escapeHtml(w.jp)}</span>
+                                    <span class="text-xs text-slate-500 font-jp ml-1">${escapeHtml(w.kana || '')}</span>
+                                    <span class="text-xs text-slate-700 ml-2">${escapeHtml(w.meaning)}</span>
+                                </div>
+                                <button onclick='quickAddFromTranslate(${JSON.stringify(w)})' class="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-bold">＋ 加入</button>
+                            </div>
+                        `).join('')}
+                    </div>
+                `;
+            } catch (e) {
+                showToast('翻譯失敗：' + e.message);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '翻譯並拆解';
+            }
+        }
+        function quickAddFromTranslate(w) {
+            const targetId = document.getElementById('translate-target-deck').value;
+            let d = state.decks.find(x => x.id === targetId);
+            if (!d) {
+                d = { id: uid(), name: '我的單字本', description: '', words: [] };
+                state.decks.unshift(d);
+            }
+            d.words.unshift({ id: uid(), ...w, starred: false, level: 'new' });
+            recordDailyActivity('added');
+            persistState();
+            showToast(`已加入「${w.jp}」到 ${d.name}`);
         }
 
         function exportAllData() {
@@ -4132,7 +4096,7 @@
             a.href = URL.createObjectURL(blob);
             a.download = `ika_vocab_backup_${todayStr()}.json`;
             a.click();
-            URL.revokeObjectURL(a.href);
+            showToast('已匯出 JSON 備份檔');
         }
         function importJsonFile(event) {
             const file = event.target.files?.[0];
@@ -4142,218 +4106,55 @@
                 try {
                     const data = JSON.parse(reader.result);
                     if (Array.isArray(data.decks)) {
-                        data.decks.forEach(d => {
-                            state.decks.unshift({
-                                id: uid(),
-                                name: d.name || '匯入單字本',
-                                description: d.description || '',
-                                words: (d.words || []).map(w => ({ id: uid(), starred: false, level: 'new', ...w }))
-                            });
-                        });
-                        persistState();
-                        renderHome();
-                        showToast(`已匯入 ${data.decks.length} 本單字本`);
+                        state = { ...createEmptyState(), ...data };
+                    } else if (Array.isArray(data)) {
+                        state.decks.unshift({ id: uid(), name: file.name.replace(/\.json$/i, ''), description: '匯入單字本', words: data });
                     }
+                    persistState();
+                    renderHome();
+                    showToast('匯入成功！');
                 } catch (e) {
-                    showToast('匯入失敗：JSON 格式錯誤');
+                    showToast('JSON 格式錯誤');
                 }
             };
             reader.readAsText(file);
             event.target.value = '';
         }
 
-        let aiImportFileData = null;
-        let aiImportParsedWords = [];
-
-        function openAiImportModal() {
-            const sel = document.getElementById('ai-import-target-deck');
-            if (sel) {
-                sel.innerHTML = `<option value="__NEW__">＋ 建立新單字本</option>` +
-                    state.decks.map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('');
-            }
-            document.getElementById('ai-import-preview')?.classList.add('hidden');
-            document.getElementById('ai-import-status')?.classList.add('hidden');
-            document.getElementById('btn-ai-import-confirm')?.classList.add('hidden');
-            openModal('modal-ai-import');
+        function openSettingsModal() {
+            document.getElementById('input-gemini-key').value = getGeminiKey();
+            openModal('modal-settings');
         }
-        function handleAiImportFileSelect(event) {
-            const file = event.target.files?.[0];
-            if (!file) return;
-            document.getElementById('ai-import-filename').textContent = `已選擇：${file.name}`;
-            const reader = new FileReader();
-            reader.onload = () => {
-                const base64 = String(reader.result).split(',')[1] || '';
-                aiImportFileData = { name: file.name, mimeType: file.type || 'application/pdf', base64 };
-            };
-            reader.readAsDataURL(file);
-        }
-        async function runAiImportParse() {
-            const apiKey = requireGeminiKey();
-            if (!apiKey) return;
-            if (!aiImportFileData) return showToast('請先選擇 PDF 或照片檔案');
-            const btn = document.getElementById('btn-ai-import-parse');
-            const status = document.getElementById('ai-import-status');
-            const preview = document.getElementById('ai-import-preview');
-            const confirmBtn = document.getElementById('btn-ai-import-confirm');
-            btn.disabled = true; btn.textContent = '⏳ 辨識中...';
-            status.classList.remove('hidden');
-            status.textContent = '正在透過 Gemini AI 辨識單字表，請稍候...';
-            preview.classList.add('hidden');
-            confirmBtn.classList.add('hidden');
-            try {
-                const models = ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
-                const promptText = `你是一位日語教材整理專家。請從這份檔案（PDF 或照片）中提取所有出現的日文單字、會話或文法，並以 JSON 回傳：{ "deckName": "建議的單字本名稱", "words": [{ "jp": "標準日文寫法", "kana": "平假名或片假名讀音", "masu": "若為動詞請提供ます形，否則空字串", "pos": "名詞、一類動詞、二類動詞、三類動詞、い形容詞、な形容詞、副詞、句型、助詞、其他", "meaning": "簡明繁體中文意思", "example": "例句或空字串" }] }`;
-                let data = null, lastErr = null;
-                for (const model of models) {
-                    try {
-                        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-                        const res = await fetch(url, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                contents: [{ parts: [{ text: promptText }, { inlineData: { mimeType: aiImportFileData.mimeType, data: aiImportFileData.base64 } }] }],
-                                generationConfig: { responseMimeType: 'application/json' }
-                            })
-                        });
-                        if (!res.ok) {
-                            const err = await res.json().catch(() => ({}));
-                            lastErr = new Error(err?.error?.message || `HTTP ${res.status}`);
-                            continue;
-                        }
-                        data = await res.json();
-                        break;
-                    } catch (e) { lastErr = e; }
-                }
-                if (!data) throw lastErr || new Error('所有 AI 模型皆無法連線');
-                const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
-                const parsed = JSON.parse(text.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim());
-                aiImportParsedWords = Array.isArray(parsed.words) ? parsed.words : [];
-                window._aiImportSuggestedName = parsed.deckName || aiImportFileData.name.replace(/\.[^.]+$/, '');
-                if (!aiImportParsedWords.length) {
-                    status.textContent = '沒有辨識到單字，請確認檔案內容清晰後再試一次。';
-                    return;
-                }
-                status.classList.add('hidden');
-                preview.classList.remove('hidden');
-                confirmBtn.classList.remove('hidden');
-
-                // 自動比對現有單字本中是否已存在相同單字
-                let dupCount = 0;
-                const rowsHtml = aiImportParsedWords.map((w, i) => {
-                    const jp = (w.jp || '').trim();
-                    const kana = (w.kana || '').trim();
-                    const pos = (w.pos || '').trim();
-                    let foundDeck = '';
-                    if (pos !== '句型' && pos !== '助詞' && (jp || kana)) {
-                        for (const deck of state.decks) {
-                            const hit = (deck.words || []).find(ex => {
-                                if (ex.pos === '句型' || ex.pos === '助詞') return false;
-                                const exJp = (ex.jp || '').trim();
-                                const exKana = (ex.kana || '').trim();
-                                return (jp && exJp && exJp === jp) || (kana && exKana && exKana === kana);
-                            });
-                            if (hit) { foundDeck = deck.name; break; }
-                        }
-                    }
-                    const isDup = Boolean(foundDeck);
-                    if (isDup) dupCount++;
-                    return `
-                    <label class="flex items-start gap-2.5 p-3 rounded-xl ${isDup ? 'bg-amber-50/70 border-amber-200/80' : 'bg-slate-50 border-slate-200/70'} border cursor-pointer">
-                        <input type="checkbox" class="ai-import-check mt-1 accent-slate-900" data-idx="${i}" ${isDup ? '' : 'checked'}>
-                        <div class="min-w-0 flex-1 space-y-0.5">
-                            <div class="flex flex-wrap items-center gap-1.5">
-                                <span class="text-sm font-bold text-slate-900 font-jp">${escapeHtml(jp)}</span>
-                                ${kana ? `<span class="text-xs text-slate-500 font-jp">${escapeHtml(kana)}</span>` : ''}
-                                ${isDup ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">已存在於「${escapeHtml(foundDeck)}」</span>` : ''}
-                            </div>
-                            <div class="text-xs text-slate-700">${escapeHtml(w.meaning || '')}</div>
-                        </div>
-                    </label>`;
-                }).join('');
-
-                document.getElementById('ai-import-count').textContent = dupCount
-                    ? `辨識到 ${aiImportParsedWords.length} 個單字（已自動排除 ${dupCount} 個重複）`
-                    : `辨識到 ${aiImportParsedWords.length} 個單字`;
-                document.getElementById('ai-import-list').innerHTML = rowsHtml;
-            } catch (e) {
-                status.textContent = `辨識失敗：${e.message}`;
-            } finally {
-                btn.disabled = false; btn.textContent = '✨ 開始辨識';
-            }
-        }
-
-        function toggleAllAiImportChecks() {
-            const checks = Array.from(document.querySelectorAll('.ai-import-check'));
-            if (!checks.length) return;
-            const allChecked = checks.every(c => c.checked);
-            checks.forEach(c => { c.checked = !allChecked; });
-        }
-
-        function confirmAiImportWords() {
-            const checked = Array.from(document.querySelectorAll('.ai-import-check:checked'));
-            if (!checked.length) {
-                showToast('請至少勾選一個單字');
-                return;
-            }
-            const targetId = document.getElementById('ai-import-target-deck').value;
-            let deck = null;
-            if (targetId === '__NEW__' || !targetId) {
-                const newName = window._aiImportSuggestedName || `AI匯入單字本 (${todayStr()})`;
-                deck = { id: uid(), name: newName, description: '由 AI 自動辨識 PDF/照片匯入', words: [] };
-                state.decks.unshift(deck);
-            } else {
-                deck = state.decks.find(d => d.id === targetId) || state.decks[0];
-            }
-            if (!deck) {
-                deck = { id: uid(), name: `AI匯入單字本 (${todayStr()})`, description: '由 AI 自動辨識 PDF/照片匯入', words: [] };
-                state.decks.unshift(deck);
-            }
-
-            let addedCount = 0;
-            checked.forEach(cb => {
-                const idx = parseInt(cb.dataset.idx, 10);
-                const w = aiImportParsedWords[idx];
-                if (!w || (!w.jp && !w.meaning)) return;
-                deck.words.unshift({
-                    id: uid(),
-                    jp: w.jp || '',
-                    kana: w.kana || '',
-                    masu: w.masu || '',
-                    pos: w.pos || '',
-                    meaning: w.meaning || '',
-                    example: w.example || '',
-                    starred: false,
-                    level: 'new'
-                });
-                recordDailyActivity('added');
-                addedCount++;
-            });
-
-            persistState();
-            closeModal('modal-ai-import');
-            renderHome();
-            showToast(`已成功匯入 ${addedCount} 個單字到「${deck.name}」！`);
+        function saveSettings() {
+            const key = document.getElementById('input-gemini-key').value.trim();
+            localStorage.setItem('gemini_api_key', key);
+            closeModal('modal-settings');
+            showToast('設定已儲存');
         }
 
         Object.assign(window, {
-            showView, closeModal, openDeckModal, saveDeck, deleteDeck, openDeck,
-            openWordModal, saveWord, toggleGrammarFields, checkDuplicateWord, toggleStarWord, deleteWord,
-            speakJp, autoFillWordWithAi, generateAiExample,
-            openTranslateModal, runAiTranslate, addTranslatedWord,
-            openQuizSetupModal, startSmartReview, startParticleQuizDirect, startCustomQuiz,
-            answerParticleQuiz, answerChoice, rateWord, nextQuizQuestion,
-            openGrammarLibraryView, toggleParticleGroup, openNewGrammarFromLibrary,
-            openPublicLibraryView, filterPublicLevel, previewPublicDeck, importPublicDeck, shareDeckToPublic, unsharePublicDeck, openSharePublicModal, confirmShareDeckToPublic,
-            openFriendsView, copyMyFriendCode, addFriendByCode, acceptFriendRequest, declineFriendRequest, removeFriendCode, openNudgeModal, setNudgePreset, confirmSendNudge, dismissNudge, clearAllNudges, requestNotificationPermission,
-            openSendWordsModal, renderSendWordsPicker, updateSendWordsSelectedCount, confirmSendWordsToFriend, startGiftQuiz,
-            openSettingsModal, saveSettings, loginWithGoogle, logoutGoogle,
-            dailyCheckIn, openReviewReportModal, exportAllData, importJsonFile,
-            openAiImportModal, handleAiImportFileSelect, runAiImportParse, toggleAllAiImportChecks, confirmAiImportWords
+            showView, openModal, closeModal, dailyCheckIn, openReviewReportModal,
+            openDeckModal, saveDeck, deleteDeck, openDeck,
+            openWordModal, saveWord, toggleStarWord, deleteWord, toggleGrammarFields, checkDuplicateWord,
+            renderWordList, openGrammarLibraryView, openNewGrammarFromLibrary, toggleParticleGroup,
+            openPublicLibraryView, setPublicLevelFilter, openPublicDeckPreview, importPublicDeck, unsharePublicDeck,
+            openSharePublicModal, confirmShareDeckToPublic,
+            openAiImportModal, handleAiImportFileSelect, runAiImportParse, toggleAllAiImportChecks, confirmAiImportWords,
+            openFriendsView, copyMyFriendCode, addFriendByCode, removeFriend, acceptFriendRequest, rejectFriendRequest,
+            openNudgeModal, setNudgePreset, confirmSendNudge, dismissNudge, clearAllNudges, requestNotificationPermission,
+            openSendWordsModal, renderSendWordsPicker, toggleGiftWordSelection, confirmSendWordsToFriend, startWordGiftChallenge, dismissWordGift,
+            openQuizSetupModal, startParticleQuizDirect, startCustomQuiz,
+            answerChoice, answerParticle, rateWord, nextQuizQuestion,
+            autoFillWordWithAi, generateAiExample,
+            openTranslateModal, runAiTranslate, quickAddFromTranslate,
+            exportAllData, importJsonFile,
+            openSettingsModal, saveSettings, loginWithGoogle, logoutGoogle, speakJp
         });
 
-        loadLocalState(null);
+        loadLocalState();
         renderHome();
         initCloudStorage();
+        attachPublicLibraryListener();
     </script>
 </body>
 </html>
