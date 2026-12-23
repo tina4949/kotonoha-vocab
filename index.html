@@ -677,35 +677,21 @@
                             <input type="radio" name="quiz-mode" value="choice" checked class="accent-slate-900">
                             <div>
                                 <div class="text-sm font-bold text-slate-900">四選一</div>
-                                <div class="text-[11px] text-slate-500">日翻中／中翻日選擇題</div>
+                                <div class="text-[11px] text-slate-500">看日文選出正確的中文意思</div>
                             </div>
                         </label>
                         <label class="flex items-center gap-3 p-3 rounded-2xl border border-slate-200 bg-white cursor-pointer hover:bg-slate-50 transition">
                             <input type="radio" name="quiz-mode" value="kana" class="accent-slate-900">
                             <div>
                                 <div class="text-sm font-bold text-slate-900">漢字讀音</div>
-                                <div class="text-[11px] text-slate-500">看漢字選出正確的平假名讀音</div>
+                                <div class="text-[11px] text-slate-500">僅抽出含漢字的單字，選出正確平假名</div>
                             </div>
                         </label>
                         <label class="flex items-center gap-3 p-3 rounded-2xl border border-slate-200 bg-white cursor-pointer hover:bg-slate-50 transition">
                             <input type="radio" name="quiz-mode" value="flashcard" class="accent-slate-900">
                             <div>
                                 <div class="text-sm font-bold text-slate-900">單字卡</div>
-                                <div class="text-[11px] text-slate-500">翻轉卡片自我評量</div>
-                            </div>
-                        </label>
-                        <label class="flex items-center gap-3 p-3 rounded-2xl border border-slate-200 bg-white cursor-pointer hover:bg-slate-50 transition">
-                            <input type="radio" name="quiz-mode" value="listening" class="accent-slate-900">
-                            <div>
-                                <div class="text-sm font-bold text-slate-900">🎧 聽力測驗</div>
-                                <div class="text-[11px] text-slate-500">聽日文發音選出正確的中文意思</div>
-                            </div>
-                        </label>
-                        <label class="flex items-center gap-3 p-3 rounded-2xl border border-slate-200 bg-white cursor-pointer hover:bg-slate-50 transition">
-                            <input type="radio" name="quiz-mode" value="particle" class="accent-slate-900">
-                            <div>
-                                <div class="text-sm font-bold text-slate-900">✨ 助詞填空</div>
-                                <div class="text-[11px] text-slate-500">AI 動態出題＋一句話助詞解析</div>
+                                <div class="text-[11px] text-slate-500">翻轉卡片自我評量熟練度</div>
                             </div>
                         </label>
                     </div>
@@ -4156,8 +4142,9 @@
             }
             pool = pool.filter(w => w.pos !== '句型' && w.pos !== '助詞');
             if (mode === 'kana') {
-                pool = pool.filter(w => w.kana && w.kana.trim() && w.kana.trim() !== w.jp.trim());
-                if (!pool.length) return showToast('目前範圍沒有「漢字與假名讀音不同」的單字可測驗');
+                const hasKanji = /[\u4e00-\u9faf]/;
+                pool = pool.filter(w => w.jp && hasKanji.test(w.jp) && w.kana && w.kana.trim() && w.kana.trim() !== w.jp.trim());
+                if (!pool.length) return showToast('目前範圍沒有「包含漢字」且有假名讀音的單字可測驗');
             }
             if (!pool.length) return showToast('目前範圍沒有可測驗的單字');
             const shuffled = [...pool].sort(() => Math.random() - 0.5).slice(0, count);
