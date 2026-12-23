@@ -102,7 +102,7 @@
                             <h1 class="text-lg sm:text-xl font-bold text-slate-900">學習進度總覽</h1>
                             <span id="overall-progress-badge" class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-bold">0%</span>
                         </div>
-                        <p class="text-xs text-slate-500 mt-0.5">每天背一點，累積屬於自己的日語單字庫</p>
+                        <p class="text-xs text-slate-500 mt-0.5">點擊下方數據卡片，即可查看對應熟練度的單字清單</p>
                     </div>
                     <button onclick="dailyCheckIn()" class="px-3 py-1.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 text-xs font-bold flex items-center gap-1 whitespace-nowrap transition shrink-0">
                         <span>🔥</span>
@@ -136,24 +136,24 @@
                     <div id="overall-progress-bar" class="h-full bg-slate-900 rounded-full transition-all duration-500" style="width: 0%"></div>
                 </div>
 
-                <!-- 統計數據 -->
+                <!-- 統計數據（可點擊查看單字清單） -->
                 <div class="grid grid-cols-4 gap-2 sm:gap-3">
-                    <div class="bg-slate-50 rounded-2xl p-3 text-center">
+                    <button type="button" onclick="openStatusWordsView('all')" class="bg-slate-50 hover:bg-slate-100 active:scale-[0.98] rounded-2xl p-3 text-center transition border border-transparent hover:border-slate-200 cursor-pointer">
                         <div class="text-[11px] text-slate-500 font-medium">總單字</div>
                         <div id="stat-total" class="text-lg sm:text-xl font-extrabold text-slate-900 mt-0.5">0</div>
-                    </div>
-                    <div class="bg-rose-50/70 rounded-2xl p-3 text-center">
+                    </button>
+                    <button type="button" onclick="openStatusWordsView('weak')" class="bg-rose-50/70 hover:bg-rose-100/80 active:scale-[0.98] rounded-2xl p-3 text-center transition border border-transparent hover:border-rose-200 cursor-pointer">
                         <div class="text-[11px] text-rose-600 font-medium">生疏</div>
                         <div id="stat-weak" class="text-lg sm:text-xl font-extrabold text-rose-600 mt-0.5">0</div>
-                    </div>
-                    <div class="bg-amber-50/70 rounded-2xl p-3 text-center">
+                    </button>
+                    <button type="button" onclick="openStatusWordsView('learning')" class="bg-amber-50/70 hover:bg-amber-100/80 active:scale-[0.98] rounded-2xl p-3 text-center transition border border-transparent hover:border-amber-200 cursor-pointer">
                         <div class="text-[11px] text-amber-600 font-medium">學習中</div>
                         <div id="stat-learning" class="text-lg sm:text-xl font-extrabold text-amber-600 mt-0.5">0</div>
-                    </div>
-                    <div class="bg-emerald-50/70 rounded-2xl p-3 text-center">
+                    </button>
+                    <button type="button" onclick="openStatusWordsView('mastered')" class="bg-emerald-50/70 hover:bg-emerald-100/80 active:scale-[0.98] rounded-2xl p-3 text-center transition border border-transparent hover:border-emerald-200 cursor-pointer">
                         <div class="text-[11px] text-emerald-600 font-medium">已精通</div>
                         <div id="stat-mastered" class="text-lg sm:text-xl font-extrabold text-emerald-600 mt-0.5">0</div>
-                    </div>
+                    </button>
                 </div>
             </div>
 
@@ -189,6 +189,41 @@
 
             <!-- 單字本列表 -->
             <div id="deck-list" class="grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
+        </section>
+
+        <!-- 視圖 1.5：熟練度單字清單（跨單字本檢視） -->
+        <section id="view-status" class="hidden space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex items-start gap-3">
+                    <button onclick="showView('home')" class="p-2 rounded-xl bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 transition shrink-0">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"></path>
+                        </svg>
+                    </button>
+                    <div>
+                        <h1 id="status-view-title" class="text-xl font-bold text-slate-900">熟練度單字清單</h1>
+                        <p id="status-view-desc" class="text-xs text-slate-500 mt-0.5">跨單字本檢視與調整單字熟練度</p>
+                    </div>
+                </div>
+                <button onclick="startStatusQuiz()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition shadow-sm shrink-0">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path>
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                    </svg>
+                    <span>測驗這些單字</span>
+                </button>
+            </div>
+
+            <!-- 狀態切換標籤列 -->
+            <div id="status-filter-tabs" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1"></div>
+
+            <!-- 搜尋 -->
+            <div>
+                <input type="text" id="status-search-input" oninput="renderStatusWordsList()" placeholder="搜尋單字、假名、中文或單字本名稱..." class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900">
+            </div>
+
+            <!-- 列表 -->
+            <div id="status-word-list" class="space-y-3"></div>
         </section>
 
         <!-- 視圖 2：單字本詳情 -->
@@ -919,6 +954,7 @@
 
         let state = createEmptyState();
         let currentDeckId = null;
+        let currentStatusFilter = 'weak';
         let expandedParticles = {};
         let publicLevelFilter = 'ALL';
         let cloudPublicDecks = [];
@@ -2274,6 +2310,8 @@
                                 localStorage.setItem(getStorageKey(userId), JSON.stringify(state));
                                 if (!document.getElementById('view-home').classList.contains('hidden')) {
                                     renderHome();
+                                } else if (!document.getElementById('view-status').classList.contains('hidden')) {
+                                    renderStatusWordsList();
                                 } else if (!document.getElementById('view-deck').classList.contains('hidden')) {
                                     renderWordList();
                                 } else if (!document.getElementById('view-grammar').classList.contains('hidden')) {
@@ -2363,7 +2401,7 @@
         }
 
         function showView(name) {
-            ['home', 'deck', 'grammar', 'public', 'friends', 'quiz'].forEach(v => {
+            ['home', 'status', 'deck', 'grammar', 'public', 'friends', 'quiz'].forEach(v => {
                 document.getElementById(`view-${v}`).classList.toggle('hidden', v !== name);
             });
             if (name === 'home') renderHome();
@@ -2580,6 +2618,137 @@
                     </div>
                 `;
             }).join('');
+        }
+
+        // ==================== 熟練度單字清單視圖 ====================
+        function openStatusWordsView(status = 'weak') {
+            currentStatusFilter = status;
+            const searchEl = document.getElementById('status-search-input');
+            if (searchEl) searchEl.value = '';
+            renderStatusWordsList();
+            showView('status');
+        }
+
+        function setStatusWordsFilter(status) {
+            currentStatusFilter = status;
+            renderStatusWordsList();
+        }
+
+        function setWordLevelDirect(wordId, newLevel) {
+            const found = findWordInState(wordId);
+            if (!found) return;
+            found.word.level = newLevel;
+            persistState();
+            const labelMap = { weak: '生疏', learning: '學習中', mastered: '已精通', new: '未學習' };
+            showToast(`已更新為「${labelMap[newLevel] || newLevel}」`);
+            if (!document.getElementById('view-status').classList.contains('hidden')) {
+                renderStatusWordsList();
+            } else if (!document.getElementById('view-deck').classList.contains('hidden')) {
+                renderWordList();
+            }
+        }
+
+        function renderStatusWordsList() {
+            const all = getAllWords();
+            const counts = {
+                all: all.length,
+                new: all.filter(w => getWordLevel(w) === 'new').length,
+                weak: all.filter(w => getWordLevel(w) === 'weak').length,
+                learning: all.filter(w => getWordLevel(w) === 'learning').length,
+                mastered: all.filter(w => getWordLevel(w) === 'mastered').length
+            };
+
+            const meta = {
+                all: { title: '全部單字清單', desc: '檢視所有單字本裡的單字與熟練度' },
+                new: { title: '未學習單字', desc: '尚未進行單字卡自我評量的單字' },
+                weak: { title: '生疏單字清單', desc: '建議優先複習與測驗這些比較不熟的單字' },
+                learning: { title: '學習中單字清單', desc: '已經有印象，再多複習幾次就能精通囉' },
+                mastered: { title: '已精通單字清單', desc: '你已經掌握的單字，可以偶爾抽查保持記憶' }
+            };
+            const m = meta[currentStatusFilter] || meta.all;
+            document.getElementById('status-view-title').textContent = m.title;
+            document.getElementById('status-view-desc').textContent = m.desc;
+
+            const tabs = [
+                { key: 'weak', label: '生疏', activeCls: 'bg-rose-600 text-white border-rose-600' },
+                { key: 'learning', label: '學習中', activeCls: 'bg-amber-500 text-white border-amber-500' },
+                { key: 'mastered', label: '已精通', activeCls: 'bg-emerald-600 text-white border-emerald-600' },
+                { key: 'new', label: '未學習', activeCls: 'bg-slate-600 text-white border-slate-600' },
+                { key: 'all', label: '全部', activeCls: 'bg-slate-900 text-white border-slate-900' }
+            ];
+            document.getElementById('status-filter-tabs').innerHTML = tabs.map(t => {
+                const isActive = currentStatusFilter === t.key;
+                return `<button onclick="setStatusWordsFilter('${t.key}')" class="px-3.5 py-1.5 rounded-full text-xs font-bold border whitespace-nowrap transition ${isActive ? t.activeCls : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">${t.label} (${counts[t.key]})</button>`;
+            }).join('');
+
+            const q = (document.getElementById('status-search-input')?.value || '').trim().toLowerCase();
+            const filtered = all.filter(w => {
+                if (currentStatusFilter !== 'all' && getWordLevel(w) !== currentStatusFilter) return false;
+                if (q) {
+                    const hay = `${w.jp} ${w.kana || ''} ${w.meaning} ${w.deckName || ''}`.toLowerCase();
+                    if (!hay.includes(q)) return false;
+                }
+                return true;
+            });
+
+            const container = document.getElementById('status-word-list');
+            if (!filtered.length) {
+                container.innerHTML = `<div class="text-center py-12 bg-white rounded-3xl border border-dashed border-slate-300 text-slate-400 text-xs">這個分類目前沒有單字喔！在「單字卡測驗」中評量後就會自動歸類到這裡。</div>`;
+                return;
+            }
+
+            container.innerHTML = filtered.map(w => {
+                const lv = getWordLevel(w);
+                return `
+                    <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm space-y-2.5">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="flex flex-wrap items-center gap-2 min-w-0">
+                                <span class="text-lg font-bold text-slate-900 font-jp">${escapeHtml(w.pos === '句型' ? (w.formula || w.jp) : w.jp)}</span>
+                                ${w.kana ? `<span class="text-xs text-slate-500 font-jp">${escapeHtml(w.kana)}</span>` : ''}
+                                <button onclick="speakJp('${escapeHtml(w.kana || w.jp).replace(/'/g, "\\'")}')" title="發音" class="p-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 transition">
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg>
+                                </button>
+                            </div>
+                            <div class="flex items-center gap-1 shrink-0">
+                                <button onclick="openDeck('${w.deckId}')" class="px-2 py-0.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 text-[10px] font-semibold truncate max-w-[110px]" title="前往所屬單字本">${escapeHtml(w.deckName)}</button>
+                                <button onclick="toggleStarWord('${w.id}', '${w.deckId}'); renderStatusWordsList();" title="收藏" class="p-1.5 rounded-lg ${w.starred ? 'text-amber-400' : 'text-slate-300 hover:text-amber-400'} transition">
+                                    <svg class="w-4 h-4" fill="${w.starred ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"></path></svg>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="text-sm font-medium text-slate-800">${escapeHtml(w.meaning)}</div>
+                        ${w.example ? `<div class="text-xs text-slate-500 font-jp">${escapeHtml(w.example)}</div>` : ''}
+                        <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 flex-wrap">
+                            <div class="flex items-center gap-1.5">
+                                ${w.pos ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${posBadgeClass(w.pos)}">${escapeHtml(w.pos)}</span>` : ''}
+                                ${levelBadge(lv)}
+                            </div>
+                            <div class="flex items-center gap-1">
+                                <span class="text-[10px] text-slate-400 mr-1">調整：</span>
+                                <button onclick="setWordLevelDirect('${w.id}', 'weak')" class="px-2 py-1 rounded-lg text-[10px] font-bold transition ${lv === 'weak' ? 'bg-rose-600 text-white' : 'bg-rose-50 text-rose-700 hover:bg-rose-100'}">生疏</button>
+                                <button onclick="setWordLevelDirect('${w.id}', 'learning')" class="px-2 py-1 rounded-lg text-[10px] font-bold transition ${lv === 'learning' ? 'bg-amber-500 text-white' : 'bg-amber-50 text-amber-700 hover:bg-amber-100'}">學習中</button>
+                                <button onclick="setWordLevelDirect('${w.id}', 'mastered')" class="px-2 py-1 rounded-lg text-[10px] font-bold transition ${lv === 'mastered' ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'}">已精通</button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function startStatusQuiz() {
+            const q = (document.getElementById('status-search-input')?.value || '').trim().toLowerCase();
+            let pool = getAllWords().filter(w => w.pos !== '句型' && w.pos !== '助詞');
+            if (currentStatusFilter !== 'all') {
+                pool = pool.filter(w => getWordLevel(w) === currentStatusFilter);
+            }
+            if (q) {
+                pool = pool.filter(w => `${w.jp} ${w.kana || ''} ${w.meaning} ${w.deckName || ''}`.toLowerCase().includes(q));
+            }
+            if (!pool.length) return showToast('目前列表沒有可測驗的單字');
+            const shuffled = [...pool].sort(() => Math.random() - 0.5).slice(0, 20);
+            quizState = { mode: 'flashcard', items: shuffled, index: 0, score: 0, answered: false, deckId: null, wrongItems: [] };
+            showView('quiz');
+            renderQuizQuestion();
         }
 
         function openDeckModal(deckId = null) {
@@ -2949,7 +3118,7 @@
             persistState();
             if (!document.getElementById('view-grammar').classList.contains('hidden')) {
                 openGrammarLibraryView();
-            } else {
+            } else if (!document.getElementById('view-deck').classList.contains('hidden')) {
                 renderWordList();
             }
         }
@@ -4189,8 +4358,9 @@
                             <button onclick="answerChoice(this, ${opt.id === w.id})" data-correct="${opt.id === w.id}" class="quiz-opt w-full p-3.5 rounded-2xl border border-slate-200 hover:bg-slate-50 text-base font-bold font-jp text-slate-800 transition text-center">${escapeHtml(opt.kana)}</button>
                         `).join('')}
                     </div>
-                    <div id="quiz-next-wrap" class="hidden pt-2 text-right">
-                        <button onclick="nextQuizQuestion()" class="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold">下一題 →</button>
+                    <div id="quiz-next-wrap" class="hidden pt-2 flex items-center justify-between gap-2">
+                        <div id="quiz-level-feedback" class="text-xs font-bold"></div>
+                        <button onclick="nextQuizQuestion()" class="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold ml-auto">下一題 →</button>
                     </div>
                 `;
             } else if (quizState.mode === 'listening') {
@@ -4219,8 +4389,9 @@
                             <button onclick="answerChoice(this, ${opt.id === w.id})" data-correct="${opt.id === w.id}" class="quiz-opt w-full p-3.5 rounded-2xl border border-slate-200 hover:bg-slate-50 text-sm font-medium text-slate-800 transition text-left">${escapeHtml(opt.meaning)}</button>
                         `).join('')}
                     </div>
-                    <div id="quiz-next-wrap" class="hidden pt-2 text-right">
-                        <button onclick="nextQuizQuestion()" class="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold">下一題 →</button>
+                    <div id="quiz-next-wrap" class="hidden pt-2 flex items-center justify-between gap-2">
+                        <div id="quiz-level-feedback" class="text-xs font-bold"></div>
+                        <button onclick="nextQuizQuestion()" class="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold ml-auto">下一題 →</button>
                     </div>
                 `;
                 setTimeout(() => speakJp(w.kana || w.jp), 200);
@@ -4279,8 +4450,9 @@
                             <button onclick="answerChoice(this, ${opt.id === w.id})" data-correct="${opt.id === w.id}" class="quiz-opt w-full p-3.5 rounded-2xl border border-slate-200 hover:bg-slate-50 text-sm font-medium text-slate-800 transition text-left">${escapeHtml(opt.meaning)}</button>
                         `).join('')}
                     </div>
-                    <div id="quiz-next-wrap" class="hidden pt-2 text-right">
-                        <button onclick="nextQuizQuestion()" class="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold">下一題 →</button>
+                    <div id="quiz-next-wrap" class="hidden pt-2 flex items-center justify-between gap-2">
+                        <div id="quiz-level-feedback" class="text-xs font-bold"></div>
+                        <button onclick="nextQuizQuestion()" class="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold ml-auto">下一題 →</button>
                     </div>
                 `;
             }
@@ -4288,6 +4460,10 @@
         function answerChoice(btn, isCorrect) {
             if (quizState.answered) return;
             quizState.answered = true;
+            const currentItem = quizState.items[quizState.index];
+            const w = quizState.mode === 'gift_challenge' ? currentItem?.word : currentItem;
+            let levelFeedbackHtml = '';
+
             if (isCorrect) {
                 quizState.score++;
                 btn.classList.add('bg-emerald-50', 'border-emerald-500', 'text-emerald-800');
@@ -4297,8 +4473,6 @@
                     b.classList.add('bg-emerald-50', 'border-emerald-500', 'text-emerald-800');
                 });
                 if (!Array.isArray(quizState.wrongItems)) quizState.wrongItems = [];
-                const currentItem = quizState.items[quizState.index];
-                const w = quizState.mode === 'gift_challenge' ? currentItem?.word : currentItem;
                 if (w) {
                     quizState.wrongItems.push({
                         id: w.id || '',
@@ -4308,12 +4482,40 @@
                     });
                 }
             }
+
+            // 自動更新單字熟練度（非好友挑戰模式）
+            if (quizState.mode !== 'gift_challenge' && w && w.id) {
+                const found = findWordInState(w.id);
+                if (found) {
+                    const prev = getWordLevel(found.word);
+                    let next = prev;
+                    if (isCorrect) {
+                        if (prev === 'new' || prev === 'weak') next = 'learning';
+                        else if (prev === 'learning') next = 'mastered';
+                    } else {
+                        if (prev === 'mastered') next = 'learning';
+                        else next = 'weak';
+                    }
+                    found.word.level = next;
+                    const labelMap = { weak: '生疏', learning: '學習中', mastered: '已精通' };
+                    if (next !== prev) {
+                        const cls = next === 'mastered' ? 'text-emerald-600' : (next === 'learning' ? 'text-amber-600' : 'text-rose-600');
+                        levelFeedbackHtml = `<span class="${cls}">熟練度 → ${labelMap[next]}</span>`;
+                    } else {
+                        const cls = next === 'mastered' ? 'text-emerald-600' : (next === 'learning' ? 'text-amber-600' : 'text-rose-600');
+                        levelFeedbackHtml = `<span class="${cls}">維持：${labelMap[next]}</span>`;
+                    }
+                }
+            }
+
             recordDailyActivity('reviewed');
             persistState();
             const revealEl = document.getElementById('listening-reveal');
             if (revealEl) revealEl.classList.remove('hidden');
             const kanaRevealEl = document.getElementById('kana-reveal');
             if (kanaRevealEl) kanaRevealEl.classList.remove('hidden');
+            const lvFbEl = document.getElementById('quiz-level-feedback');
+            if (lvFbEl && levelFeedbackHtml) lvFbEl.innerHTML = levelFeedbackHtml;
             document.getElementById('quiz-next-wrap').classList.remove('hidden');
         }
         function answerParticle(btn, selected, answer) {
@@ -4765,6 +4967,7 @@
 
         Object.assign(window, {
             showView, openModal, closeModal, dailyCheckIn, openReviewReportModal, changeReportMonth,
+            openStatusWordsView, setStatusWordsFilter, renderStatusWordsList, setWordLevelDirect, startStatusQuiz,
             openDeckModal, saveDeck, deleteDeck, openDeck,
             openWordModal, saveWord, toggleStarWord, deleteWord, toggleGrammarFields, checkDuplicateWord,
             openMoveWordModal, confirmMoveWord,
