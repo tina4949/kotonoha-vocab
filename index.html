@@ -4124,8 +4124,13 @@
             }
             openModal('modal-quiz-setup');
         }
-        function startParticleQuizDirect() {
-            openQuizSetupModal(currentDeckId || 'all', 'particle');
+        async function startParticleQuizDirect() {
+            const key = requireGeminiKey();
+            if (!key) return;
+            const pool = currentDeckId
+                ? (state.decks.find(d => d.id === currentDeckId)?.words || [])
+                : getAllWords();
+            await startAiParticleQuiz(pool, 10, key);
         }
         async function startCustomQuiz() {
             const deckId = document.getElementById('quiz-deck-select').value;
