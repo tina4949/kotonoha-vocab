@@ -2569,8 +2569,12 @@
 
         function getQuizDisplayJp(word, hideKanji) {
             if (!word) return '';
-            if (hideKanji && word.kana && word.kana.trim()) return word.kana.trim();
-            return word.jp || '';
+            const jp = (word.jp || '').trim();
+            const hasKanji = /[\u4e00-\u9faf]/.test(jp);
+            if (hideKanji && hasKanji && word.kana && word.kana.trim()) {
+                return word.kana.trim();
+            }
+            return jp;
         }
 
         async function startAiParticleQuiz(pool, count, key) {
