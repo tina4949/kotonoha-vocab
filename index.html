@@ -1950,7 +1950,7 @@
                             <div class="flex flex-wrap items-center gap-2 min-w-0">
                                 <span class="text-lg font-bold text-slate-900 font-jp">${escapeHtml(w.pos === '句型' ? (w.formula || w.jp) : w.jp)}</span>
                                 ${w.kana ? `<span class="text-xs text-slate-500 font-jp">${escapeHtml(w.kana)}</span>` : ''}
-                                <button onclick="speakJp('${escapeHtml(w.kana || w.jp).replace(/'/g, "\\'")}')" class="p-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600">🔊</button>
+                                <button onclick="speakJp('${escapeHtml(w.kana || w.jp).replace(/'/g, "\\'")}')" title="發音" class="p-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 transition inline-flex items-center justify-center"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg></button>
                             </div>
                             <button onclick="openDeck('${w.deckId}')" class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-semibold truncate max-w-[110px]">${escapeHtml(w.deckName)}</button>
                         </div>
@@ -2298,7 +2298,7 @@
                                 <span class="text-lg font-bold text-slate-900 font-jp">${escapeHtml(w.pos === '句型' ? (w.formula || w.jp) : w.jp)}</span>
                                 ${w.kana ? `<span class="text-xs text-slate-500 font-jp">${escapeHtml(w.kana)}</span>` : ''}
                                 ${w.masu ? `<span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-bold font-jp">ます形：${escapeHtml(w.masu)}</span>` : ''}
-                                <button onclick="event.stopPropagation(); speakJp('${escapeHtml(w.kana || w.jp).replace(/'/g, "\\'")}')" title="發音" class="p-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 transition">🔊</button>
+                                <button onclick="event.stopPropagation(); speakJp('${escapeHtml(w.kana || w.jp).replace(/'/g, "\\'")}')" title="發音" class="p-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 transition inline-flex items-center justify-center"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg></button>
                             </div>
                         </div>
                         <div class="flex items-center gap-1 shrink-0" onclick="event.stopPropagation()">
@@ -2399,7 +2399,7 @@
             document.getElementById('pub-preview-author').textContent = pub.author || '社群分享';
             document.getElementById('pub-preview-title').textContent = pub.name;
             document.getElementById('pub-preview-desc').textContent = `${pub.description || ''}（共 ${pub.words.length} 個單字）`;
-            document.getElementById('pub-preview-words').innerHTML = pub.words.map((w, idx) => `<div class="p-3 rounded-2xl bg-slate-50 border border-slate-200/70 flex items-center justify-between"><div class="min-w-0"><div class="font-bold text-slate-900 font-jp">#${idx + 1} ${escapeHtml(w.jp)} <span class="text-xs font-normal text-slate-500">${escapeHtml(w.kana || '')}</span></div><div class="text-xs text-slate-700">${escapeHtml(w.meaning)}</div></div><button onclick="speakJp('${escapeHtml(w.kana || w.jp).replace(/'/g, "\\'")}')" class="p-1.5 rounded-full bg-white border border-slate-200">🔊</button></div>`).join('');
+            document.getElementById('pub-preview-words').innerHTML = pub.words.map((w, idx) => `<div class="p-3 rounded-2xl bg-slate-50 border border-slate-200/70 flex items-center justify-between"><div class="min-w-0"><div class="font-bold text-slate-900 font-jp">#${idx + 1} ${escapeHtml(w.jp)} <span class="text-xs font-normal text-slate-500">${escapeHtml(w.kana || '')}</span></div><div class="text-xs text-slate-700">${escapeHtml(w.meaning)}</div></div><button onclick="speakJp('${escapeHtml(w.kana || w.jp).replace(/'/g, "\\'")}')" title="發音" class="p-1.5 rounded-full bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 transition inline-flex items-center justify-center"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg></button></div>`).join('');
             document.getElementById('pub-preview-import-btn').onclick = () => { importPublicDeck(pub.id); closeModal('modal-public-preview'); };
             openModal('modal-public-preview');
         }
@@ -2733,11 +2733,11 @@
                 const frontHtml = isZh2Jp
                     ? `<div class="text-2xl sm:text-3xl font-bold text-slate-900">${escapeHtml(w.meaning)}</div>`
                     : `<div class="text-3xl font-bold text-slate-900 font-jp">${escapeHtml(displayJp)}</div>
-                       <button onclick="speakJp('${escapeHtml(w.kana || w.jp).replace(/'/g, "\\'")}')" class="px-3 py-1 rounded-full bg-slate-100 text-xs text-slate-600">🔊 發音</button>`;
+                       <button onclick="speakJp('${escapeHtml(w.kana || w.jp).replace(/'/g, "\\'")}')" class="px-3 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-xs text-slate-700 inline-flex items-center gap-1 transition"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg><span>發音</span></button>`;
                 const backHtml = isZh2Jp
                     ? `<div class="text-2xl font-bold text-slate-900 font-jp">${escapeHtml(hideKanji ? displayJp : w.jp)}</div>
                        ${(!hideKanji && w.kana && w.kana !== w.jp) ? `<div class="text-sm text-slate-500 font-jp">${escapeHtml(w.kana)}</div>` : ''}
-                       <button onclick="speakJp('${escapeHtml(w.kana || w.jp).replace(/'/g, "\\'")}')" class="mt-1 px-3 py-1 rounded-full bg-slate-100 text-xs text-slate-600">🔊 發音</button>
+                       <button onclick="speakJp('${escapeHtml(w.kana || w.jp).replace(/'/g, "\\'")}')" class="mt-1 px-3 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-xs text-slate-700 inline-flex items-center gap-1 transition"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg><span>發音</span></button>
                        ${hideKanji && w.jp !== displayJp ? `<div class="text-xs text-slate-400 font-jp pt-1">漢字：${escapeHtml(w.jp)}</div>` : ''}`
                     : `${(!hideKanji && w.kana) ? `<div class="text-sm text-slate-500 font-jp">${escapeHtml(w.kana)}</div>` : ''}
                        ${hideKanji && w.jp !== displayJp ? `<div class="text-xs text-slate-400 font-jp">漢字：${escapeHtml(w.jp)}</div>` : ''}
@@ -2766,10 +2766,16 @@
                 const all = getAllWords().filter(x => x.id !== w.id && x.pos !== '句型' && x.pos !== '助詞');
                 const opts = [w, ...all.sort(() => Math.random() - 0.5).slice(0, 3)].sort(() => Math.random() - 0.5);
                 const displayJp = getQuizDisplayJp(w, hideKanji);
+                const speakText = (w.kana || w.jp).replace(/'/g, "\\'");
 
                 const questionHtml = isZh2Jp
                     ? `<div class="text-2xl sm:text-3xl font-bold text-slate-900 pt-1">${escapeHtml(w.meaning)}</div>`
-                    : `<div class="text-3xl font-bold text-slate-900 font-jp pt-1">${escapeHtml(displayJp)}</div>
+                    : `<div class="flex items-center justify-center gap-2 pt-1">
+                           <div class="text-3xl font-bold text-slate-900 font-jp">${escapeHtml(displayJp)}</div>
+                           <button onclick="speakJp('${speakText}')" title="重聽發音" class="p-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 transition inline-flex items-center justify-center shrink-0">
+                               <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg>
+                           </button>
+                       </div>
                        ${(!hideKanji && w.kana && w.kana !== w.jp) ? `<div class="text-sm text-slate-500 font-jp">${escapeHtml(w.kana)}</div>` : ''}
                        ${hideKanji && w.jp !== displayJp ? `<div id="kana-reveal" class="hidden text-xs text-slate-500 font-jp pt-1">漢字：${escapeHtml(w.jp)}</div>` : ''}`;
 
@@ -2792,6 +2798,9 @@
                         <div id="quiz-level-feedback" class="text-xs font-bold"></div>
                         <button onclick="nextQuizQuestion()" class="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold ml-auto">下一題 →</button>
                     </div>`;
+                if (!isZh2Jp) {
+                    setTimeout(() => speakJp(w.kana || w.jp), 200);
+                }
             }
         }
         function answerChoice(btn, isCorrect) {
@@ -3042,7 +3051,7 @@
                     <div class="p-4 rounded-2xl bg-slate-50 space-y-1.5">
                         <div class="flex items-start justify-between gap-2">
                             <span class="text-base font-bold text-slate-900 ${isJa2Zh ? '' : 'font-jp'}">${escapeHtml(isJa2Zh ? data.zh : data.ja)}</span>
-                            <button onclick="speakJp('${escapeHtml(data.ja || text).replace(/'/g, "\\'")}')" class="p-1.5 rounded-full bg-white border border-slate-200 text-xs shrink-0" title="聽日文發音">🔊</button>
+                            <button onclick="speakJp('${escapeHtml(data.ja || text).replace(/'/g, "\\'")}')" class="p-1.5 rounded-full bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 shrink-0 inline-flex items-center justify-center transition" title="聽日文發音"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg></button>
                         </div>
                         ${isJa2Zh ? `<div class="text-xs text-slate-600 font-jp">${escapeHtml(data.ja || text)}</div>` : ''}
                         <div class="text-xs text-slate-500 font-jp">${escapeHtml(data.kana || '')}</div>
@@ -3172,7 +3181,7 @@
                                     <div class="flex flex-wrap items-center gap-1.5">
                                         <span class="font-bold text-sm text-slate-900 font-jp">${escapeHtml(w.jp || '')}</span>
                                         ${w.kana ? `<span class="text-xs text-slate-500 font-jp">${escapeHtml(w.kana)}</span>` : ''}
-                                        <button onclick="speakJp('${escapeHtml(w.kana || w.jp).replace(/'/g, "\\'")}')" class="text-xs text-slate-500">🔊</button>
+                                        <button onclick="speakJp('${escapeHtml(w.kana || w.jp).replace(/'/g, "\\'")}')" title="發音" class="p-1 rounded-full hover:bg-slate-200 text-slate-700 inline-flex items-center justify-center transition"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg></button>
                                     </div>
                                     <div class="text-xs text-slate-700">${escapeHtml(w.meaning || '')}</div>
                                     ${w.example ? `<div class="text-[11px] text-slate-500 font-jp">${escapeHtml(w.example)}</div>` : ''}
