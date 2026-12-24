@@ -243,43 +243,43 @@
 
         <!-- 視圖 2：單字本詳情 -->
         <section id="view-deck" class="hidden space-y-5">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div class="flex items-start gap-3">
-                    <button onclick="showView('home')" class="p-2 rounded-xl bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 transition shrink-0">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"></path>
-                        </svg>
-                    </button>
-                    <div>
-                        <h1 id="deck-view-title" class="text-xl font-bold text-slate-900"></h1>
-                        <p id="deck-view-desc" class="text-xs text-slate-500 mt-0.5"></p>
+            <div class="space-y-3">
+                <div class="flex items-start justify-between gap-3">
+                    <div class="flex items-start gap-3 min-w-0">
+                        <button onclick="showView('home')" class="p-2 rounded-xl bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 transition shrink-0">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"></path>
+                            </svg>
+                        </button>
+                        <div class="min-w-0">
+                            <h1 id="deck-view-title" class="text-xl font-bold text-slate-900 truncate"></h1>
+                            <p id="deck-view-desc" class="text-xs text-slate-500 mt-0.5 truncate"></p>
+                        </div>
+                    </div>
+                    <!-- 核心主要操作：顯眼的測驗按鈕與新增單字 -->
+                    <div class="flex items-center gap-2 shrink-0">
+                        <button onclick="openQuizSetupModal()" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 transition shadow-sm">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path>
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                            </svg>
+                            <span>測驗</span>
+                        </button>
+                        <button onclick="openWordModal()" class="px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-900 text-xs sm:text-sm font-bold flex items-center gap-1 transition shadow-sm">
+                            <span>＋ 新增</span>
+                        </button>
                     </div>
                 </div>
-                <div class="flex items-center gap-2 flex-wrap">
-                    <button onclick="openSharePublicModal()" class="px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-800 text-xs font-bold flex items-center gap-1.5 transition shadow-sm">
+                <!-- 次要工具列 -->
+                <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+                    <button onclick="openWordModal(null, '句型')" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1 transition whitespace-nowrap">
+                        <span>＋ 新增句型</span>
+                    </button>
+                    <button onclick="openSharePublicModal()" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition whitespace-nowrap">
                         <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path stroke-linecap="round" stroke-linejoin="round" d="M3 12h18M12 3a15.3 15.3 0 014 9 15.3 15.3 0 01-4 9 15.3 15.3 0 01-4-9 15.3 15.3 0 014-9z"></path></svg>
                         <span>分享至公用</span>
                     </button>
-                    <button onclick="toggleBatchSelectMode()" id="btn-batch-select" class="px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition shadow-sm">
-                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path></svg>
-                        <span>批量移動</span>
-                    </button>
-                    <button onclick="toggleBatchSelectMode()" id="btn-batch-select" class="px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1 transition shadow-sm">
-                        <span>☑️ 批量移動</span>
-                    </button>
-                    <button onclick="openQuizSetupModal()" class="px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center gap-1.5 transition shadow-sm">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path>
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-                        </svg>
-                        <span>測驗</span>
-                    </button>
-                    <button onclick="openWordModal(null, '句型')" class="px-3.5 py-2 rounded-xl bg-violet-50 border border-violet-200 hover:bg-violet-100 text-violet-800 text-xs font-bold flex items-center gap-1 transition">
-                        <span>＋ 新增句型</span>
-                    </button>
-                    <button onclick="openWordModal()" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1 transition shadow-sm">
-                        <span>＋ 新增單字</span>
-                    </button>
+                    <span class="text-[11px] text-slate-400 font-medium whitespace-nowrap pl-1">長按單字可批量移動</span>
                 </div>
             </div>
 
@@ -719,6 +719,13 @@
                             </div>
                         </label>
                         <label class="flex items-center gap-3 p-3 rounded-2xl border border-slate-200 bg-white cursor-pointer hover:bg-slate-50 transition">
+                            <input type="radio" name="quiz-mode" value="listening" onchange="updateQuizOptionsVisibility()" class="accent-slate-900">
+                            <div>
+                                <div class="text-sm font-bold text-slate-900">聽力測驗</div>
+                                <div class="text-[11px] text-slate-500">播放日文發音，選出正確中文意思</div>
+                            </div>
+                        </label>
+                        <label class="flex items-center gap-3 p-3 rounded-2xl border border-slate-200 bg-white cursor-pointer hover:bg-slate-50 transition">
                             <input type="radio" name="quiz-mode" value="flashcard" onchange="updateQuizOptionsVisibility()" class="accent-slate-900">
                             <div>
                                 <div class="text-sm font-bold text-slate-900">單字卡</div>
@@ -1057,8 +1064,8 @@
 
         let batchSelectMode = false;
         let selectedWordIds = new Set();
-
-        let translateDirection = 'zh2ja';
+        let wordLongPressTimer = null;
+        let wordLongPressTriggered = false;
 
         const BUILTIN_PUBLIC_DECKS = [
             {
@@ -2017,6 +2024,35 @@
             if (!batchSelectMode) selectedWordIds.clear();
             renderWordList();
         }
+        function startWordLongPress(wordId, event) {
+            if (batchSelectMode) return;
+            if (event && event.target && event.target.closest('button, input, a')) return;
+            wordLongPressTriggered = false;
+            clearTimeout(wordLongPressTimer);
+            wordLongPressTimer = setTimeout(() => {
+                wordLongPressTriggered = true;
+                batchSelectMode = true;
+                selectedWordIds.add(wordId);
+                if (navigator.vibrate) {
+                    try { navigator.vibrate(25); } catch (e) {}
+                }
+                renderWordList();
+            }, 450);
+        }
+        function cancelWordLongPress() {
+            clearTimeout(wordLongPressTimer);
+            wordLongPressTimer = null;
+        }
+        function handleWordCardClick(wordId) {
+            if (wordLongPressTriggered) {
+                wordLongPressTriggered = false;
+                return;
+            }
+            if (batchSelectMode) {
+                toggleWordSelection(wordId);
+                renderWordList();
+            }
+        }
         function toggleWordSelection(wordId) {
             if (selectedWordIds.has(wordId)) selectedWordIds.delete(wordId);
             else selectedWordIds.add(wordId);
@@ -2248,7 +2284,13 @@
             container.innerHTML = filtered.map(w => {
                 const isSelected = selectedWordIds.has(w.id);
                 return `
-                <div class="bg-white rounded-2xl p-4 border ${batchSelectMode && isSelected ? 'border-sky-500 ring-1 ring-sky-500 bg-sky-50/20' : 'border-slate-200/80'} shadow-sm space-y-2 transition ${batchSelectMode ? 'cursor-pointer' : ''}" ${batchSelectMode ? `onclick="toggleWordSelection('${w.id}'); renderWordList();"` : ''}>
+                <div class="bg-white rounded-2xl p-4 border ${batchSelectMode && isSelected ? 'border-sky-500 ring-1 ring-sky-500 bg-sky-50/20' : 'border-slate-200/80'} shadow-sm space-y-2 transition select-none ${batchSelectMode ? 'cursor-pointer' : ''}"
+                     onpointerdown="startWordLongPress('${w.id}', event)"
+                     onpointerup="cancelWordLongPress()"
+                     onpointerleave="cancelWordLongPress()"
+                     onpointercancel="cancelWordLongPress()"
+                     oncontextmenu="if (!batchSelectMode) { event.preventDefault(); startWordLongPress('${w.id}', event); }"
+                     onclick="handleWordCardClick('${w.id}')">
                     <div class="flex items-start justify-between gap-2">
                         <div class="flex items-start gap-2.5 min-w-0">
                             ${batchSelectMode ? `<input type="checkbox" ${isSelected ? 'checked' : ''} onclick="event.stopPropagation(); toggleWordSelection('${w.id}'); renderWordList();" class="mt-1.5 w-4 h-4 accent-sky-600 rounded shrink-0">` : ''}
@@ -2518,7 +2560,7 @@
         function updateQuizOptionsVisibility() {
             const mode = document.querySelector('input[name="quiz-mode"]:checked')?.value || 'choice';
             const extra = document.getElementById('quiz-extra-options');
-            if (extra) extra.classList.toggle('hidden', mode === 'kana');
+            if (extra) extra.classList.toggle('hidden', mode === 'kana' || mode === 'listening');
         }
         function openQuizSetupModal(presetDeckId = null, presetMode = null) {
             const sel = document.getElementById('quiz-deck-select');
@@ -2653,6 +2695,27 @@
                     </div>
                     <div class="grid grid-cols-1 gap-2.5">${opts.map(opt => `<button onclick="answerChoice(this, ${opt.id === w.id})" data-correct="${opt.id === w.id}" class="quiz-opt w-full p-3.5 rounded-2xl border border-slate-200 hover:bg-slate-50 text-base font-bold font-jp text-slate-800 transition text-center">${escapeHtml(opt.kana)}</button>`).join('')}</div>
                     <div id="quiz-next-wrap" class="hidden pt-2 flex items-center justify-between"><div id="quiz-level-feedback" class="text-xs font-bold"></div><button onclick="nextQuizQuestion()" class="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold ml-auto">下一題 →</button></div>`;
+            } else if (quizState.mode === 'listening') {
+                const w = quizState.items[quizState.index];
+                const all = getAllWords().filter(x => x.id !== w.id && x.pos !== '句型' && x.pos !== '助詞');
+                const opts = [w, ...all.sort(() => Math.random() - 0.5).slice(0, 3)].sort(() => Math.random() - 0.5);
+                const speakText = (w.kana || w.jp).replace(/'/g, "\\'");
+                card.innerHTML = `
+                    <div class="text-center space-y-3">
+                        <span class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200/80 text-[11px] font-bold">聽力測驗</span>
+                        <div class="pt-3 flex flex-col items-center gap-2">
+                            <button onclick="speakJp('${speakText}')" class="w-16 h-16 rounded-full bg-slate-900 hover:bg-slate-800 text-white flex items-center justify-center shadow-md active:scale-95 transition" title="重聽發音">
+                                <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path>
+                                </svg>
+                            </button>
+                            <div class="text-[11px] text-slate-500 font-medium">點擊按鈕重聽發音</div>
+                        </div>
+                        <div id="kana-reveal" class="hidden pt-1 text-base font-bold text-slate-900 font-jp">${escapeHtml(w.jp)} ${w.kana && w.kana !== w.jp ? `<span class="text-sm font-normal text-slate-500">(${escapeHtml(w.kana)})</span>` : ''}</div>
+                    </div>
+                    <div class="grid grid-cols-1 gap-2.5">${opts.map(opt => `<button onclick="answerChoice(this, ${opt.id === w.id})" data-correct="${opt.id === w.id}" class="quiz-opt w-full p-3.5 rounded-2xl border border-slate-200 hover:bg-slate-50 text-sm font-medium text-slate-800 transition text-left">${escapeHtml(opt.meaning)}</button>`).join('')}</div>
+                    <div id="quiz-next-wrap" class="hidden pt-2 flex items-center justify-between gap-2"><div id="quiz-level-feedback" class="text-xs font-bold"></div><button onclick="nextQuizQuestion()" class="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold ml-auto">下一題 →</button></div>`;
+                setTimeout(() => speakJp(w.kana || w.jp), 200);
             } else if (quizState.mode === 'particle') {
                 const q = quizState.items[quizState.index];
                 const opts = [...(q.options || [])].sort(() => Math.random() - 0.5);
@@ -3160,7 +3223,7 @@
             openDeckModal, saveDeck, deleteDeck, openDeck,
             openWordModal, saveWord, toggleStarWord, deleteWord, toggleGrammarFields, checkDuplicateWord,
             openMoveWordModal, confirmMoveWord,
-            toggleBatchSelectMode, toggleWordSelection, selectAllFilteredWords, clearBatchSelection, openBatchMoveModal,
+            toggleBatchSelectMode, startWordLongPress, cancelWordLongPress, handleWordCardClick, toggleWordSelection, selectAllFilteredWords, clearBatchSelection, openBatchMoveModal,
             renderWordList, openGrammarLibraryView, openNewGrammarFromLibrary, toggleParticleGroup,
             openPublicLibraryView, setPublicLevelFilter, openPublicDeckPreview, importPublicDeck,
             openSharePublicModal, confirmShareDeckToPublic,
