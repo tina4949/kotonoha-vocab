@@ -396,7 +396,7 @@
                         <p class="text-xs text-slate-500 mt-0.5">互相追蹤今日打卡狀態，還可自訂訊息「戳一下」提醒對方</p>
                     </div>
                 </div>
-                <button onclick="requestNotificationPermission()" id="btn-notify-perm" class="px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition shadow-sm shrink-0">
+                <button onclick="toggleNotificationPermission()" id="btn-notify-perm" class="px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition shadow-sm shrink-0">
                     <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path></svg>
                     <span id="notify-perm-text">開啟通知</span>
                 </button>
@@ -1002,6 +1002,26 @@
         </div>
     </div>
 
+    <!-- 彈窗：iOS 通知說明 -->
+    <div id="modal-ios-notify-tip" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
+        <div class="bg-white rounded-3xl w-full max-w-sm p-6 space-y-4 shadow-xl">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-bold text-slate-900">iOS 開啟通知說明</h3>
+                <button onclick="closeModal('modal-ios-notify-tip')" class="p-1 text-slate-400 hover:text-slate-600">✕</button>
+            </div>
+            <div class="space-y-2.5 text-xs text-slate-600 leading-relaxed">
+                <p>iPhone / iPad 的 Safari 瀏覽器目前限制一般分頁無法直接開啟網站通知。</p>
+                <p class="font-bold text-slate-800">只要簡單 3 步就能啟用（需 iOS 16.4 以上）：</p>
+                <ol class="list-decimal list-inside space-y-1.5 bg-slate-50 p-3.5 rounded-2xl border border-slate-200/80 text-slate-700">
+                    <li>點擊瀏覽器底部的 <strong>「分享」</strong> 按鈕</li>
+                    <li>往下滑選擇 <strong>「加入主畫面」</strong></li>
+                    <li>從桌面圖示開啟「井鹿背單字」，再點擊「開啟通知」</li>
+                </ol>
+            </div>
+            <button onclick="closeModal('modal-ios-notify-tip')" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition">我知道了</button>
+        </div>
+    </div>
+
     <!-- 訊息提示 Toast -->
     <div id="toast" class="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 hidden max-w-[90vw] px-4 py-2.5 rounded-2xl bg-slate-900 text-white text-xs font-semibold shadow-lg text-center"></div>
 
@@ -1058,6 +1078,7 @@
         let hasLoadedNudgesOnce = false;
         let hasLoadedGiftsOnce = false;
         let hasLoadedRequestsOnce = false;
+        let translateDirection = 'zh2ja';
 
         let reportCalendarYear = new Date().getFullYear();
         let reportCalendarMonth = new Date().getMonth();
@@ -2504,13 +2525,91 @@
             badge.textContent = total;
             badge.classList.toggle('hidden', total === 0);
         }
-        function updateNotifyButtonUI() {}
-        async function requestNotificationPermission() {
-            if (!('Notification' in window)) return showToast('目前瀏覽器不支援通知');
-            const perm = await Notification.requestPermission();
-            showToast(perm === 'granted' ? '已開啟通知！' : '尚未允許通知');
+
+        // ==================== 通知開關（支援開啟/關閉切換 & iOS 引導） ====================
+        function isNotificationPrefEnabled() {
+            return localStorage.getItem('ika_notify_enabled') === 'true';
         }
-        function openFriendsView() { renderFriendsView(); showView('friends'); }
+        function isIosDevice() {
+            return /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+                (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        }
+        function isStandalonePwa() {
+            return window.navigator.standalone === true ||
+                window.matchMedia('(display-mode: standalone)').matches;
+        }
+        function updateNotifyButtonUI() {
+            const btn = document.getElementById('btn-notify-perm');
+            const textEl = document.getElementById('notify-perm-text');
+            if (!btn || !textEl) return;
+
+            const supported = ('Notification' in window);
+            const enabled = supported && Notification.permission === 'granted' && isNotificationPrefEnabled();
+
+            if (enabled) {
+                textEl.textContent = '通知已開啟';
+                btn.className = 'px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 transition shadow-sm shrink-0';
+                btn.title = '點擊關閉通知';
+            } else {
+                textEl.textContent = '開啟通知';
+                btn.className = 'px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition shadow-sm shrink-0';
+                btn.title = '點擊開啟通知';
+            }
+        }
+        async function toggleNotificationPermission() {
+            // 1. iOS 一般瀏覽器分頁不支援通知 → 顯示友善引導
+            if (isIosDevice() && !isStandalonePwa() && !('Notification' in window)) {
+                openModal('modal-ios-notify-tip');
+                return;
+            }
+            if (!('Notification' in window)) {
+                showToast('目前瀏覽器不支援通知功能');
+                return;
+            }
+
+            // 2. 如果目前已開啟 → 切換為關閉（應用內停用）
+            if (Notification.permission === 'granted' && isNotificationPrefEnabled()) {
+                localStorage.setItem('ika_notify_enabled', 'false');
+                updateNotifyButtonUI();
+                showToast('已關閉通知提醒');
+                return;
+            }
+
+            // 3. 尚未關閉但瀏覽器已經授權 → 直接重新啟用
+            if (Notification.permission === 'granted') {
+                localStorage.setItem('ika_notify_enabled', 'true');
+                updateNotifyButtonUI();
+                showToast('已開啟通知提醒！');
+                return;
+            }
+
+            // 4. 曾經被使用者拒絕
+            if (Notification.permission === 'denied') {
+                showToast('瀏覽器已封鎖通知，請至裝置/網站設定中重新允許', 4000);
+                return;
+            }
+
+            // 5. 請求系統授權
+            try {
+                const perm = await Notification.requestPermission();
+                if (perm === 'granted') {
+                    localStorage.setItem('ika_notify_enabled', 'true');
+                    showToast('已開啟通知提醒！');
+                } else {
+                    localStorage.setItem('ika_notify_enabled', 'false');
+                    showToast('尚未允許通知');
+                }
+            } catch (e) {
+                if (isIosDevice()) openModal('modal-ios-notify-tip');
+                else showToast('無法開啟通知');
+            }
+            updateNotifyButtonUI();
+        }
+        async function requestNotificationPermission() {
+            return toggleNotificationPermission();
+        }
+
+        function openFriendsView() { renderFriendsView(); updateNotifyButtonUI(); showView('friends'); }
         function copyMyFriendCode() { navigator.clipboard?.writeText(myFriendCode).then(() => showToast(`已複製代碼：${myFriendCode}`)); }
         async function addFriendByCode() {
             const code = document.getElementById('input-add-friend-code').value.trim().toUpperCase();
@@ -2519,11 +2618,12 @@
             if (!target) return showToast('找不到這組代碼');
             const pairKey = [myFriendCode, code].sort().join('_');
             await setDoc(doc(fbDb, 'friend_links', pairKey), { codes: [myFriendCode, code].sort(), fromCode: myFriendCode, fromUid: currentUser.uid, fromName: currentUser.displayName || '學習者', toCode: code, toUid: target.uid, status: 'pending', createdAt: Date.now() });
+            document.getElementById('input-add-friend-code').value = '';
             showToast('已送出好友邀請！');
         }
         async function acceptFriendRequest(linkId) { await setDoc(doc(fbDb, 'friend_links', linkId), { status: 'accepted', acceptedAt: Date.now() }, { merge: true }); showToast('已同意！'); }
-        async function rejectFriendRequest(linkId) { await deleteDoc(doc(fbDb, 'friend_links', linkId)); }
-        async function removeFriend(code) { await deleteDoc(doc(fbDb, 'friend_links', [myFriendCode, code].sort().join('_'))); }
+        async function rejectFriendRequest(linkId) { await deleteDoc(doc(fbDb, 'friend_links', linkId)); showToast('已取消／拒絕邀請'); }
+        async function removeFriend(code) { await deleteDoc(doc(fbDb, 'friend_links', [myFriendCode, code].sort().join('_'))); showToast('已移除好友'); }
         function openNudgeModal(toUid, toName, toCode) { document.getElementById('nudge-target-uid').value = toUid; document.getElementById('nudge-target-name').textContent = toName; openModal('modal-nudge'); }
         function setNudgePreset(t) { document.getElementById('nudge-custom-message').value = t; }
         async function confirmSendNudge() {
@@ -2546,13 +2646,82 @@
             document.getElementById('friends-main-content').classList.toggle('hidden', !loggedIn);
             if (!loggedIn) return;
             document.getElementById('my-friend-code').textContent = myFriendCode || '------';
+
+            // 1. 渲染收到的好友邀請
+            const reqBox = document.getElementById('friends-requests-box');
+            const reqList = document.getElementById('friends-requests-list');
+            if (reqBox && reqList) {
+                reqBox.classList.toggle('hidden', pendingIncomingRequests.length === 0);
+                reqList.innerHTML = pendingIncomingRequests.map(req => {
+                    const senderProfile = friendsProfiles.find(p => p.code === req.fromCode);
+                    const senderName = req.fromName || senderProfile?.name || '學習者';
+                    return `
+                        <div class="bg-white rounded-2xl p-3.5 border border-sky-200 flex items-center justify-between gap-2">
+                            <div class="min-w-0">
+                                <div class="text-sm font-bold text-slate-900 truncate">${escapeHtml(senderName)}</div>
+                                <div class="text-[11px] text-slate-500 font-mono">代碼：${escapeHtml(req.fromCode || req.otherCode || '')}</div>
+                            </div>
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                <button onclick="acceptFriendRequest('${req.id}')" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition">同意</button>
+                                <button onclick="rejectFriendRequest('${req.id}')" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold transition">拒絕</button>
+                            </div>
+                        </div>`;
+                }).join('');
+            }
+
+            // 2. 渲染我發出的邀請（等待對方同意）
+            const outBox = document.getElementById('friends-outgoing-box');
+            const outList = document.getElementById('friends-outgoing-list');
+            if (outBox && outList) {
+                outBox.classList.toggle('hidden', pendingOutgoingRequests.length === 0);
+                outList.innerHTML = pendingOutgoingRequests.map(req => {
+                    const targetProfile = friendsProfiles.find(p => p.code === req.toCode);
+                    const targetName = targetProfile?.name || req.toCode || req.otherCode || '好友';
+                    return `
+                        <div class="bg-white rounded-2xl p-3 border border-slate-200 flex items-center justify-between gap-2">
+                            <div class="text-xs font-semibold text-slate-700 truncate">${escapeHtml(targetName)} <span class="text-slate-400 font-mono">(${escapeHtml(req.toCode || req.otherCode || '')})</span></div>
+                            <button onclick="rejectFriendRequest('${req.id}')" class="text-[11px] font-bold text-slate-400 hover:text-rose-600 shrink-0">取消邀請</button>
+                        </div>`;
+                }).join('');
+            }
+
+            // 3. 渲染收到的戳一下提醒
+            const nudgeBox = document.getElementById('friends-nudges-box');
+            const nudgeList = document.getElementById('friends-nudges-list');
+            if (nudgeBox && nudgeList) {
+                nudgeBox.classList.toggle('hidden', receivedNudges.length === 0);
+                nudgeList.innerHTML = receivedNudges.map(n => `
+                    <div class="bg-white rounded-2xl p-3.5 border border-amber-200/80 flex items-start justify-between gap-2">
+                        <div class="space-y-0.5 min-w-0">
+                            <div class="text-xs font-bold text-amber-900">${escapeHtml(n.fromName || '好友')}</div>
+                            <div class="text-xs text-slate-700">${escapeHtml(n.message || '')}</div>
+                        </div>
+                        <button onclick="dismissNudge('${n.id}')" class="text-[11px] font-bold text-amber-700 hover:underline shrink-0">已讀</button>
+                    </div>
+                `).join('');
+            }
+
+            // 4. 渲染好友打卡狀態列表
             const today = todayStr();
             const codes = state.friendCodes || [];
             document.getElementById('friends-list').innerHTML = codes.length ? codes.map(code => {
                 const p = friendsProfiles.find(x => x.code === code);
                 if (!p) return '';
                 const checkedToday = p.lastCheckIn === today;
-                return `<div class="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-sm space-y-2"><div class="font-bold text-slate-900">${escapeHtml(p.name)}</div><div class="text-xs ${checkedToday ? 'text-emerald-600' : 'text-rose-500'}">${checkedToday ? '✅ 今日已打卡' : '⏳ 尚未打卡'}・🔥 ${p.streak || 0} 天</div></div>`;
+                const safeName = escapeHtml(p.name || '好友').replace(/'/g, "\\'");
+                return `
+                    <div class="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-sm space-y-3">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0">
+                                <div class="font-bold text-slate-900 truncate">${escapeHtml(p.name)}</div>
+                                <div class="text-xs mt-0.5 ${checkedToday ? 'text-emerald-600' : 'text-rose-500'}">${checkedToday ? '✅ 今日已打卡' : '⏳ 尚未打卡'}・🔥 ${p.streak || 0} 天</div>
+                            </div>
+                            <button onclick="removeFriend('${escapeHtml(code)}')" class="text-[10px] font-bold text-slate-400 hover:text-rose-600 shrink-0">移除</button>
+                        </div>
+                        <div class="flex items-center gap-2 pt-1">
+                            <button onclick="openNudgeModal('${escapeHtml(p.uid || '')}', '${safeName}', '${escapeHtml(code)}')" class="flex-1 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">👋 戳一下</button>
+                        </div>
+                    </div>`;
             }).join('') : `<div class="col-span-full text-center py-8 text-xs text-slate-400">尚未新增好友</div>`;
         }
 
@@ -3006,25 +3175,40 @@
 
         // ==================== AI 翻譯（支援中翻日 / 日翻中） ====================
         function setTranslateDirection(dir) {
-            translateDirection = dir;
+            translateDirection = dir === 'ja2zh' ? 'ja2zh' : 'zh2ja';
             const bZh = document.getElementById('btn-trans-zh2ja');
             const bJa = document.getElementById('btn-trans-ja2zh');
             const input = document.getElementById('translate-input');
-            if (dir === 'zh2ja') {
-                bZh.className = 'py-2 rounded-xl text-xs font-bold transition bg-white text-slate-900 shadow-sm';
-                bJa.className = 'py-2 rounded-xl text-xs font-bold transition text-slate-500 hover:text-slate-900';
-                input.placeholder = '輸入一句中文，例如：我明天想去圖書館看書';
-            } else {
-                bJa.className = 'py-2 rounded-xl text-xs font-bold transition bg-white text-slate-900 shadow-sm';
-                bZh.className = 'py-2 rounded-xl text-xs font-bold transition text-slate-500 hover:text-slate-900';
-                input.placeholder = '輸入一句日文，例如：明日、図書館へ本を読みに行きたいです。';
+            const resEl = document.getElementById('translate-result');
+            if (bZh && bJa) {
+                if (translateDirection === 'zh2ja') {
+                    bZh.className = 'py-2 rounded-xl text-xs font-bold transition bg-white text-slate-900 shadow-sm';
+                    bJa.className = 'py-2 rounded-xl text-xs font-bold transition text-slate-500 hover:text-slate-900';
+                } else {
+                    bJa.className = 'py-2 rounded-xl text-xs font-bold transition bg-white text-slate-900 shadow-sm';
+                    bZh.className = 'py-2 rounded-xl text-xs font-bold transition text-slate-500 hover:text-slate-900';
+                }
             }
-            document.getElementById('translate-result').classList.add('hidden');
+            if (input) {
+                input.placeholder = translateDirection === 'zh2ja'
+                    ? '輸入一句中文，例如：我明天想去圖書館看書'
+                    : '輸入一句日文，例如：明日、図書館へ本を読みに行きたいです。';
+            }
+            if (resEl) resEl.classList.add('hidden');
         }
         function openTranslateModal() {
             const sel = document.getElementById('translate-target-deck');
-            sel.innerHTML = state.decks.map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('');
-            if (currentDeckId && currentDeckId !== '__STANDALONE__') sel.value = currentDeckId;
+            if (sel) {
+                sel.innerHTML = (state.decks || []).map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('') +
+                    `<option value="__STANDALONE__">無（存入獨立筆記）</option>`;
+                if (currentDeckId && currentDeckId !== '__STANDALONE__' && state.decks.some(d => d.id === currentDeckId)) {
+                    sel.value = currentDeckId;
+                } else if (state.decks.length) {
+                    sel.value = state.decks[0].id;
+                } else {
+                    sel.value = '__STANDALONE__';
+                }
+            }
             setTranslateDirection(translateDirection || 'zh2ja');
             openModal('modal-translate');
         }
@@ -3238,7 +3422,7 @@
             openSharePublicModal, confirmShareDeckToPublic,
             openAiImportModal, toggleAiImportNewDeckInput, handleAiImportFileSelect, runAiImportParse, toggleAllAiImportChecks, confirmAiImportWords,
             openFriendsView, copyMyFriendCode, addFriendByCode, removeFriend, acceptFriendRequest, rejectFriendRequest,
-            openNudgeModal, setNudgePreset, confirmSendNudge, dismissNudge, clearAllNudges, requestNotificationPermission,
+            openNudgeModal, setNudgePreset, confirmSendNudge, dismissNudge, clearAllNudges, requestNotificationPermission, toggleNotificationPermission,
             openSendWordsModal,
             openQuizSetupModal, updateQuizOptionsVisibility, startParticleQuizDirect, startCustomQuiz,
             answerChoice, answerParticle, rateWord, nextQuizQuestion,
@@ -3252,6 +3436,7 @@
 
         loadLocalState();
         renderHome();
+        updateNotifyButtonUI();
         initCloudStorage();
         attachPublicLibraryListener();
     </script>
