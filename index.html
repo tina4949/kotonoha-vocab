@@ -3174,8 +3174,31 @@
             } else {
                 // 四選一模式（支援日翻中 / 中翻日 / 隱藏漢字）
                 const w = quizState.items[quizState.index];
-                const all = getAllWords().filter(x => x.id !== w.id && x.pos !== '句型' && x.pos !== '助詞');
-                const opts = [w, ...all.sort(() => Math.random() - 0.5).slice(0, 3)].sort(() => Math.random() - 0.5);
+                const distractors = [];
+                const usedIds = new Set([w.id]);
+                const usedMeanings = new Set([String(w.meaning || '').trim()]);
+                const pushCandidates = (arr) => {
+                    const shuffled = [...arr].sort(() => Math.random() - 0.5);
+                    for (const x of shuffled) {
+                        if (distractors.length >= 3) break;
+                        const m = String(x?.meaning || '').trim();
+                        if (!x || !m || usedIds.has(x.id) || usedMeanings.has(m)) continue;
+                        if (x.pos === '句型' || x.pos === '助詞') continue;
+                        usedIds.add(x.id);
+                        usedMeanings.add(m);
+                        distractors.push(x);
+                    }
+                };
+                // 1. 優先從自己的單字本抽干擾選項
+                pushCandidates(getAllWords());
+                // 2. 不足 3 個時，從本次測驗題目（如好友送的單字）補齊
+                if (distractors.length < 3) pushCandidates(quizState.items);
+                // 3. 還是不足時，從內建公用單字庫補齊，確保永遠有 4 個選項
+                if (distractors.length < 3) {
+                    const pubPool = BUILTIN_PUBLIC_DECKS.flatMap(d => d.words || []).map((x, idx) => ({ ...x, id: `pub_d_${idx}` }));
+                    pushCandidates(pubPool);
+                }
+                const opts = [w, ...distractors].sort(() => Math.random() - 0.5);
                 const displayJp = getQuizDisplayJp(w, hideKanji);
                 const speakText = (w.kana || w.jp).replace(/'/g, "\\'");
 
