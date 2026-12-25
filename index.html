@@ -4,6 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>井鹿背單字</title>
+    <link rel="manifest" href="./manifest.json">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="井鹿背單字">
+    <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'><rect width='180' height='180' rx='36' fill='%230f172a'/><text x='90' y='118' font-size='90' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='bold'>井</text></svg>">
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2512,13 +2518,26 @@
             if (unsubscribeNudges) unsubscribeNudges();
             unsubscribeNudges = onSnapshot(collection(fbDb, 'nudges'), (snap) => {
                 const list = []; snap.forEach(s => { const data = s.data(); if (data?.toUid === user.uid) list.push({ id: s.id, ...data }); });
-                list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); receivedNudges = list; updateNudgeBadge();
+                list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                if (hasLoadedNudgesOnce && list.length > receivedNudges.length) {
+                    const latest = list[0];
+                    showLocalSystemNotification(`👋 ${latest.fromName || '好友'} 戳了你一下`, latest.message || '快來背單字打卡囉！', 'nudge');
+                }
+                hasLoadedNudgesOnce = true;
+                receivedNudges = list; updateNudgeBadge();
                 if (!document.getElementById('view-friends').classList.contains('hidden')) renderFriendsView();
             }, () => {});
             if (unsubscribeGifts) unsubscribeGifts();
             unsubscribeGifts = onSnapshot(collection(fbDb, 'word_gifts'), (snap) => {
                 const list = []; snap.forEach(s => { const data = s.data(); if (data?.toUid === user.uid) list.push({ id: s.id, ...data }); });
-                list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); receivedGifts = list; updateNudgeBadge();
+                list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                if (hasLoadedGiftsOnce && list.length > receivedGifts.length) {
+                    const latest = list[0];
+                    const cnt = Array.isArray(latest.words) ? latest.words.length : 0;
+                    showLocalSystemNotification(`🎁 ${latest.fromName || '好友'} 送你 ${cnt} 個單字挑戰`, latest.message || '點擊開始挑戰拿積分！', 'gift');
+                }
+                hasLoadedGiftsOnce = true;
+                receivedGifts = list; updateNudgeBadge();
                 if (!document.getElementById('view-friends').classList.contains('hidden')) renderFriendsView();
             }, () => {});
         }
@@ -2531,6 +2550,28 @@
         }
 
         // ==================== 通知開關（支援開啟/關閉切換 & iOS 引導） ====================
+        let swRegistration = null;
+        async function registerServiceWorker() {
+            if (!('serviceWorker' in navigator)) return;
+            try {
+                swRegistration = await navigator.serviceWorker.register('./sw.js');
+            } catch (e) {
+                // 在本機預覽或未部署 sw.js 時忽略錯誤
+            }
+        }
+        async function showLocalSystemNotification(title, body, tag = 'ika-vocab') {
+            if (!('Notification' in window) || Notification.permission !== 'granted' || !isNotificationPrefEnabled()) return;
+            try {
+                const reg = swRegistration || (navigator.serviceWorker ? await navigator.serviceWorker.ready : null);
+                if (reg && typeof reg.showNotification === 'function') {
+                    await reg.showNotification(title, { body, tag, renotify: true, data: './index_v2_2.html' });
+                    return;
+                }
+            } catch (e) {}
+            try {
+                new Notification(title, { body, tag });
+            } catch (e) {}
+        }
         function isNotificationPrefEnabled() {
             return localStorage.getItem('ika_notify_enabled') === 'true';
         }
@@ -3701,6 +3742,7 @@
 
         loadLocalState();
         renderHome();
+        registerServiceWorker();
         updateNotifyButtonUI();
         initCloudStorage();
         attachPublicLibraryListener();
