@@ -1515,16 +1515,54 @@
         }
         const GEMINI_TEXT_MODELS = ['gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview', 'gemini-2.5-flash'];
 
+        let _hasShownIosMuteHint = false;
+        let _currentTtsAudio = null;
+
         function speakJp(text) {
             if (!text) return;
             const cleanText = String(text).trim();
             if (!cleanText) return;
-            speakJpFallback(cleanText);
+
+            // iOS 裝置首次發音時給予靜音鍵提醒
+            if (isIosDevice() && !_hasShownIosMuteHint) {
+                _hasShownIosMuteHint = true;
+                showToast('若無聲音，請確認手機左側靜音鍵已關閉', 3500);
+            }
+
+            // 停止上一段正在播放的線上語音
+            if (_currentTtsAudio) {
+                try { _currentTtsAudio.pause(); } catch (e) {}
+                _currentTtsAudio = null;
+            }
+
+            // 1. 優先使用線上日文語音 (免下載 iOS 日文語音包)
+            try {
+                const ttsUrl = `https://translate.google.com/translate_tts?ie=UTF-8&q=${encodeURIComponent(cleanText)}&tl=ja&client=tw-ob`;
+                const audio = new Audio(ttsUrl);
+                _currentTtsAudio = audio;
+                const playPromise = audio.play();
+                if (playPromise && typeof playPromise.catch === 'function') {
+                    playPromise.catch(() => {
+                        if (_currentTtsAudio === audio) _currentTtsAudio = null;
+                        // 2. 線上語音播放失敗，退回內建語音合成
+                        speakJpFallback(cleanText);
+                    });
+                }
+                audio.onended = () => {
+                    if (_currentTtsAudio === audio) _currentTtsAudio = null;
+                };
+                audio.onerror = () => {
+                    if (_currentTtsAudio === audio) _currentTtsAudio = null;
+                    speakJpFallback(cleanText);
+                };
+            } catch (e) {
+                speakJpFallback(cleanText);
+            }
         }
 
         function speakJpFallback(cleanText) {
             if (!('speechSynthesis' in window) || !cleanText) {
-                showToast('目前裝置不支援語音發音功能');
+                showToast(isIosDevice() ? '發音失敗，請確認左側靜音鍵已關閉' : '目前裝置不支援語音發音功能');
                 return;
             }
             try {
@@ -1549,7 +1587,10 @@
                     }
                     window._currentUtterance = u;
                     u.onend = () => { window._currentUtterance = null; };
-                    u.onerror = () => { window._currentUtterance = null; };
+                    u.onerror = () => {
+                        window._currentUtterance = null;
+                        if (isIosDevice()) showToast('若無聲音，請確認手機左側靜音鍵已關閉', 3500);
+                    };
                     synth.speak(u);
                     if (synth.paused) synth.resume();
                 };
@@ -1568,7 +1609,7 @@
                     setTimeout(play, 40);
                 }
             } catch (e) {
-                showToast('發音失敗，請確認裝置未開啟靜音模式');
+                showToast(isIosDevice() ? '發音失敗，請確認左側靜音鍵已關閉' : '發音失敗，請確認裝置未開啟靜音模式');
             }
         }
 
