@@ -3108,13 +3108,15 @@
         function renderQuizQuestion() {
             const total = quizState.items.length;
             if (quizState.index >= total) {
-                if (quizState.isGiftChallenge && quizState.giftId) {
-                    const wk = ensureWeeklyChallenge();
+                const wk = ensureWeeklyChallenge();
+                if (quizState.score > 0) {
                     wk.score = (wk.score || 0) + (quizState.score || 0);
-                    persistState();
+                }
+                if (quizState.isGiftChallenge && quizState.giftId) {
                     dismissGift(quizState.giftId);
                     quizState.isGiftChallenge = false;
                 }
+                persistState();
                 const wrongList = quizState.wrongItems || [];
                 const wrongHtml = wrongList.length ? `
                     <div class="pt-5 border-t border-slate-100 text-left space-y-3">
@@ -3218,19 +3220,74 @@
                 const distractors = [];
                 const usedIds = new Set([w.id]);
                 const usedMeanings = new Set([String(w.meaning || '').trim()]);
+
+                // 計算候選單字與正確答案的「相近／易混淆」分數（分數越高越容易混淆）
+                const getConfuseScore = (target, cand) => {
+                    let score = 0;
+                    const tPos = String(target.pos || '').trim();
+                    const cPos = String(cand.pos || '').trim();
+                    // 1. 同詞性大幅加分（例如都是動詞、都是形容詞）
+                    if (tPos && cPos && tPos === cPos) score += 10;
+
+                    const tKana = String(target.kana || target.jp || '').trim();
+                    const cKana = String(cand.kana || cand.jp || '').trim();
+                    const tJp = String(target.jp || '').trim();
+                    const cJp = String(cand.jp || '').trim();
+                    // 4. 中文意思相近／易混淆評分（特別加強「日文 → 中文」鑑別度）
+                    const tMeaning = String(target.meaning || '').trim();
+                    const cMeaning = String(cand.meaning || '').trim();
+                    if (tMeaning && cMeaning) {
+                        // 過濾掉標點與括號，只比對核心中文字
+                        const cleanMeaning = (s) => s.replace(/[（）()、，,。；;：:\s]/g, '');
+                        const tmClean = cleanMeaning(tMeaning);
+                        const cmClean = cleanMeaning(cMeaning);
+
+                        // 字數相近
+                        const mDiff = Math.abs(tmClean.length - cmClean.length);
+                        if (mDiff === 0) score += 3;
+                        else if (mDiff === 1) score += 1.5;
+
+                        // 共同中文字（例如：打開 / 關上、借入 / 借給別人、早上 / 晚上）
+                        const ignoreChars = new Set(['的', '地', '得', '了', '著', '去', '來', '個', '一', '不', '有', '在']);
+                        const tmChars = new Set(tmClean.split('').filter(ch => !ignoreChars.has(ch)));
+                        let sharedZh = 0;
+                        new Set(cmClean.split('')).forEach(ch => { if (tmChars.has(ch)) sharedZh++; });
+                        score += Math.min(sharedZh, 3) * 5;
+
+                        // 結尾詞相同（例如同為「～的」、「～店」、「～人」、「～車」、「～色」）
+                        if (tmClean.length >= 2 && cmClean.length >= 2 && tmClean[tmClean.length - 1] === cmClean[cmClean.length - 1]) {
+                            score += 4;
+                        }
+                        // 開頭中文字相同（例如同為「打～」、「看～」、「大～」）
+                        if (tmClean[0] && cmClean[0] && tmClean[0] === cmClean[0]) {
+                            score += 4;
+                        }
+                        // 兩者都有補充說明（例如 (自動詞) / (他動詞)、(時間) / (天氣)）
+                        if (/[（(]/.test(tMeaning) && /[（(]/.test(cMeaning)) {
+                            score += 3;
+                        }
+                    }
+
+                    // 加上微量隨機數，避免每次都出現完全相同的 3 個干擾項
+                    return score + Math.random() * 1.5;
+                };
+
                 const pushCandidates = (arr) => {
-                    const shuffled = [...arr].sort(() => Math.random() - 0.5);
-                    for (const x of shuffled) {
+                    const scored = [...arr]
+                        .filter(x => x && x.pos !== '句型' && x.pos !== '助詞')
+                        .map(x => ({ item: x, score: getConfuseScore(w, x) }))
+                        .sort((a, b) => b.score - a.score);
+
+                    for (const { item: x } of scored) {
                         if (distractors.length >= 3) break;
                         const m = String(x?.meaning || '').trim();
                         if (!x || !m || usedIds.has(x.id) || usedMeanings.has(m)) continue;
-                        if (x.pos === '句型' || x.pos === '助詞') continue;
                         usedIds.add(x.id);
                         usedMeanings.add(m);
                         distractors.push(x);
                     }
                 };
-                // 1. 優先從自己的單字本抽干擾選項
+                // 1. 優先從自己的單字本抽相近／易混淆干擾選項
                 pushCandidates(getAllWords());
                 // 2. 不足 3 個時，從本次測驗題目（如好友送的單字）補齊
                 if (distractors.length < 3) pushCandidates(quizState.items);
