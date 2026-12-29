@@ -1540,21 +1540,22 @@
                 const ttsUrl = `https://translate.google.com/translate_tts?ie=UTF-8&q=${encodeURIComponent(cleanText)}&tl=ja&client=tw-ob`;
                 const audio = new Audio(ttsUrl);
                 _currentTtsAudio = audio;
+                let fallbackCalled = false;
+                const triggerFallback = () => {
+                    if (fallbackCalled) return;
+                    fallbackCalled = true;
+                    if (_currentTtsAudio === audio) _currentTtsAudio = null;
+                    // 2. 線上語音播放失敗，退回內建語音合成（確保只執行一次）
+                    speakJpFallback(cleanText);
+                };
                 const playPromise = audio.play();
                 if (playPromise && typeof playPromise.catch === 'function') {
-                    playPromise.catch(() => {
-                        if (_currentTtsAudio === audio) _currentTtsAudio = null;
-                        // 2. 線上語音播放失敗，退回內建語音合成
-                        speakJpFallback(cleanText);
-                    });
+                    playPromise.catch(triggerFallback);
                 }
                 audio.onended = () => {
                     if (_currentTtsAudio === audio) _currentTtsAudio = null;
                 };
-                audio.onerror = () => {
-                    if (_currentTtsAudio === audio) _currentTtsAudio = null;
-                    speakJpFallback(cleanText);
-                };
+                audio.onerror = triggerFallback;
             } catch (e) {
                 speakJpFallback(cleanText);
             }
