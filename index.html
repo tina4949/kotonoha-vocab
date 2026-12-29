@@ -502,7 +502,7 @@
         <!-- 視圖 4：測驗區 -->
         <section id="view-quiz" class="hidden max-w-2xl mx-auto space-y-5">
             <div class="flex items-center justify-between">
-                <button onclick="showView('home')" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition">← 結束測驗</button>
+                <button onclick="confirmExitQuiz()" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition">← 結束測驗</button>
                 <div id="quiz-progress-text" class="text-xs font-bold text-slate-500">1 / 10</div>
             </div>
             <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
@@ -729,6 +729,13 @@
                             <div>
                                 <div class="text-sm font-bold text-slate-900">聽力測驗</div>
                                 <div class="text-[11px] text-slate-500">播放日文發音，選出正確中文意思</div>
+                            </div>
+                        </label>
+                        <label class="flex items-center gap-3 p-3 rounded-2xl border border-slate-200 bg-white cursor-pointer hover:bg-slate-50 transition">
+                            <input type="radio" name="quiz-mode" value="typing" onchange="updateQuizOptionsVisibility()" class="accent-slate-900">
+                            <div>
+                                <div class="text-sm font-bold text-slate-900">打字拼寫（中 → 日）</div>
+                                <div class="text-[11px] text-slate-500">看中文手動輸入日文，漢字、平假名、片假名皆可</div>
                             </div>
                         </label>
                         <label class="flex items-center gap-3 p-3 rounded-2xl border border-slate-200 bg-white cursor-pointer hover:bg-slate-50 transition">
@@ -1025,6 +1032,18 @@
                 </ol>
             </div>
             <button onclick="closeModal('modal-ios-notify-tip')" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition">我知道了</button>
+        </div>
+    </div>
+
+    <!-- 彈窗：通用確認防呆（刪除單字本 / 刪除單字 / 結束測驗） -->
+    <div id="modal-confirm" class="fixed inset-0 z-[60] hidden items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
+        <div class="bg-white rounded-3xl w-full max-w-xs p-6 space-y-4 shadow-xl text-center">
+            <h3 id="modal-confirm-title" class="text-base font-bold text-slate-900">請確認</h3>
+            <p id="modal-confirm-message" class="text-xs text-slate-500 leading-relaxed"></p>
+            <div class="flex items-center justify-center gap-2 pt-1">
+                <button onclick="closeModal('modal-confirm')" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">取消</button>
+                <button id="modal-confirm-ok-btn" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition">確定</button>
+            </div>
         </div>
     </div>
 
@@ -1830,224 +1849,165 @@
             el.classList.add('flex');
         }
 
-        function recordDailyActivity(type) {
-            const d = todayStr();
-            if (!state.activity[d]) state.activity[d] = { added: 0, reviewed: 0 };
-            state.activity[d][type] = (state.activity[d][type] || 0) + 1;
+        let _confirmAction = null;
+        function openConfirmModal(title, message, onConfirm, okText = '確定', okClass = 'bg-rose-600 hover:bg-rose-700') {
+            document.getElementById('modal-confirm-title').textContent = title;
+            document.getElementById('modal-confirm-message').textContent = message;
+            const okBtn = document.getElementById('modal-confirm-ok-btn');
+            okBtn.textContent = okText;
+            okBtn.className = `flex-1 py-2.5 rounded-xl text-white text-xs font-bold transition ${okClass}`;
+            _confirmAction = onConfirm;
+            okBtn.onclick = () => {
+                closeModal('modal-confirm');
+                if (typeof _confirmAction === 'function') {
+                    const fn = _confirmAction;
+                    _confirmAction = null;
+                    fn();
+                }
+            };
+            openModal('modal-confirm');
         }
-        function updateCheckInUI() {
-            const c = state.streak?.count || 0;
-            const headerEl = document.getElementById('header-streak-count');
-            const homeEl = document.getElementById('home-checkin-text');
-            if (headerEl) headerEl.textContent = `${c}天`;
-            if (homeEl) homeEl.textContent = `今日打卡 (${c}天)`;
+
+        function confirmExitQuiz() {
+            const total = quizState.items?.length || 0;
+            if (total > 0 && quizState.index < total && (quizState.index > 0 || quizState.answered)) {
+                openConfirmModal(
+                    '結束本次測驗？',
+                    '目前的作答進度尚未完成，確定要離開測驗嗎？',
+                    () => showView('home'),
+                    '確定離開',
+                    'bg-slate-900 hover:bg-slate-800'
+                );
+            } else {
+                showView('home');
+            }
+        }
+
+        // ==================== 基礎輔助、打卡、首頁與單字本 ====================
+        function getAllWords() {
+            const out = [];
+            (state.decks || []).forEach(d => {
+                (d.words || []).forEach(w => out.push({ ...w, deckId: d.id, deckName: d.name }));
+            });
+            return out;
+        }
+        function findWordInState(wordId) {
+            for (const d of (state.decks || [])) {
+                const w = (d.words || []).find(x => x.id === wordId);
+                if (w) return { deck: d, word: w };
+            }
+            const g = (state.grammarNotes || []).find(x => x.id === wordId);
+            if (g) return { deck: null, word: g };
+            return null;
+        }
+        function getWordLevel(w) {
+            const lv = w?.level;
+            if (lv === 'mastered' || lv === 'learning' || lv === 'weak') return lv;
+            return 'new';
+        }
+        function posBadgeClass(pos) {
+            if (!pos) return 'bg-slate-100 text-slate-600';
+            if (pos.includes('動詞')) return 'bg-sky-50 text-sky-700 border border-sky-200/70';
+            if (pos.includes('形容詞')) return 'bg-emerald-50 text-emerald-700 border border-emerald-200/70';
+            if (pos === '名詞') return 'bg-slate-100 text-slate-700';
+            if (pos === '句型') return 'bg-violet-50 text-violet-700 border border-violet-200/70';
+            if (pos === '助詞') return 'bg-amber-50 text-amber-800 border border-amber-200/70';
+            return 'bg-slate-100 text-slate-600';
+        }
+        function recordDailyActivity(type = 'reviewed') {
+            const t = todayStr();
+            if (!state.activity) state.activity = {};
+            if (!state.activity[t]) state.activity[t] = { added: 0, reviewed: 0 };
+            if (type === 'added') state.activity[t].added = (state.activity[t].added || 0) + 1;
+            else state.activity[t].reviewed = (state.activity[t].reviewed || 0) + 1;
+        }
+        function getWeekKey() {
+            const d = new Date();
+            const day = d.getDay() || 7;
+            d.setDate(d.getDate() + 4 - day);
+            const yearStart = new Date(d.getFullYear(), 0, 1);
+            const weekNo = Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+            return `${d.getFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+        }
+        function isIosDevice() {
+            return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        }
+        function isStandalonePwa() {
+            return window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
         }
         function dailyCheckIn() {
             const today = todayStr();
             if (!Array.isArray(state.checkInDates)) state.checkInDates = [];
+            if (!state.streak) state.streak = { count: 0, lastDate: '' };
             if (state.streak.lastDate === today) {
-                if (!state.checkInDates.includes(today)) {
-                    state.checkInDates.push(today);
-                    persistState();
-                }
-                showToast(`今天已經打過卡囉！目前連續 ${state.streak.count} 天`);
+                showToast(`今天已經打過卡囉！目前連勝 ${state.streak.count} 天`);
                 return;
             }
             const y = new Date();
             y.setDate(y.getDate() - 1);
             const yesterday = y.toISOString().slice(0, 10);
-            state.streak.count = state.streak.lastDate === yesterday ? (state.streak.count + 1) : 1;
+            state.streak.count = (state.streak.lastDate === yesterday) ? (state.streak.count + 1) : 1;
             state.streak.lastDate = today;
-            if (!state.checkInDates.includes(today)) {
-                state.checkInDates.push(today);
-            }
-            updateCheckInUI();
+            if (!state.checkInDates.includes(today)) state.checkInDates.push(today);
             persistState();
-            showToast(`🔥 打卡成功！已連續學習 ${state.streak.count} 天`);
+            renderHome();
+            showToast(`🔥 打卡成功！連續學習 ${state.streak.count} 天`);
         }
-
-        function changeReportMonth(delta) {
-            reportCalendarMonth += delta;
-            if (reportCalendarMonth < 0) { reportCalendarMonth = 11; reportCalendarYear--; }
-            else if (reportCalendarMonth > 11) { reportCalendarMonth = 0; reportCalendarYear++; }
-            renderReviewReportContent();
-        }
-        function openReviewReportModal() {
-            const now = new Date();
-            reportCalendarYear = now.getFullYear();
-            reportCalendarMonth = now.getMonth();
-            renderReviewReportContent();
-            openModal('modal-report');
-        }
-        function renderReviewReportContent() {
-            const today = todayStr();
-            const todayAct = state.activity[today] || { added: 0, reviewed: 0 };
-            const totalWords = state.decks.reduce((sum, d) => sum + (d.words?.length || 0), 0);
-            const checkInSet = new Set(Array.isArray(state.checkInDates) ? state.checkInDates : []);
-            if (state.streak?.lastDate) checkInSet.add(state.streak.lastDate);
-            const year = reportCalendarYear, month = reportCalendarMonth;
-            const firstDay = new Date(year, month, 1).getDay();
-            const daysInMonth = new Date(year, month + 1, 0).getDate();
-            const monthPrefix = `${year}-${String(month + 1).padStart(2, '0')}`;
-            let monthCheckInCount = 0;
-            const cells = [];
-            for (let i = 0; i < firstDay; i++) cells.push(`<div class="h-9"></div>`);
-            for (let day = 1; day <= daysInMonth; day++) {
-                const dateStr = `${monthPrefix}-${String(day).padStart(2, '0')}`;
-                const isChecked = checkInSet.has(dateStr);
-                const isToday = dateStr === today;
-                if (isChecked) monthCheckInCount++;
-                cells.push(`<div class="h-9 flex items-center justify-center"><div class="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition ${isChecked ? 'bg-amber-400 text-amber-950 shadow-sm' : (isToday ? 'border-2 border-slate-900 text-slate-900' : 'text-slate-600')}">${day}</div></div>`);
-            }
-            const weekdays = ['日', '一', '二', '三', '四', '五', '六'];
-            document.getElementById('report-content').innerHTML = `
-                <div class="grid grid-cols-2 gap-3">
-                    <div class="p-4 rounded-2xl bg-slate-50 text-center"><div class="text-xs text-slate-500">今日新增</div><div class="text-2xl font-extrabold text-slate-900 mt-1">${todayAct.added || 0}</div></div>
-                    <div class="p-4 rounded-2xl bg-slate-50 text-center"><div class="text-xs text-slate-500">今日複習</div><div class="text-2xl font-extrabold text-slate-900 mt-1">${todayAct.reviewed || 0}</div></div>
-                </div>
-                <div class="p-3.5 rounded-2xl bg-amber-50 border border-amber-100 text-xs text-amber-800 font-medium text-center">連續打卡 ${state.streak?.count || 0} 天・累積收錄 ${totalWords} 張卡片</div>
-                <div class="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/80 space-y-3">
-                    <div class="flex items-center justify-between">
-                        <button onclick="changeReportMonth(-1)" class="p-1.5 rounded-lg hover:bg-slate-200 text-slate-600 transition">‹</button>
-                        <div class="text-center"><div class="text-sm font-bold text-slate-900">${year} 年 ${month + 1} 月</div><div class="text-[11px] text-amber-700 font-semibold">本月已打卡 ${monthCheckInCount} 天</div></div>
-                        <button onclick="changeReportMonth(1)" class="p-1.5 rounded-lg hover:bg-slate-200 text-slate-600 transition">›</button>
-                    </div>
-                    <div class="grid grid-cols-7 gap-1 text-center">${weekdays.map(w => `<div class="text-[10px] font-bold text-slate-400 py-1">${w}</div>`).join('')}${cells.join('')}</div>
-                </div>`;
-        }
-
-        function getAllWords() {
-            const list = [];
-            state.decks.forEach(d => (d.words || []).forEach(w => list.push({ ...w, deckId: d.id, deckName: d.name })));
-            return list;
-        }
-        function getWordLevel(w) { return w.level || 'new'; }
-
         function renderHome() {
-            updateCheckInUI();
-            const all = getAllWords();
-            const total = all.length;
-            const weak = all.filter(w => getWordLevel(w) === 'weak').length;
-            const learning = all.filter(w => getWordLevel(w) === 'learning').length;
-            const mastered = all.filter(w => getWordLevel(w) === 'mastered').length;
+            const allWords = getAllWords().filter(w => w.pos !== '句型' && w.pos !== '助詞');
+            const total = allWords.length;
+            const weak = allWords.filter(w => { const l = getWordLevel(w); return l === 'weak' || l === 'new'; }).length;
+            const learning = allWords.filter(w => getWordLevel(w) === 'learning').length;
+            const mastered = allWords.filter(w => getWordLevel(w) === 'mastered').length;
             const pct = total ? Math.round((mastered / total) * 100) : 0;
 
-            document.getElementById('stat-total').textContent = total;
-            document.getElementById('stat-weak').textContent = weak;
-            document.getElementById('stat-learning').textContent = learning;
-            document.getElementById('stat-mastered').textContent = mastered;
-            document.getElementById('overall-progress-badge').textContent = `${pct}%`;
-            document.getElementById('overall-progress-bar').style.width = `${pct}%`;
+            const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+            setTxt('stat-total', total);
+            setTxt('stat-weak', weak);
+            setTxt('stat-learning', learning);
+            setTxt('stat-mastered', mastered);
+            setTxt('overall-progress-badge', `${pct}%`);
+            const bar = document.getElementById('overall-progress-bar');
+            if (bar) bar.style.width = `${pct}%`;
 
-            const container = document.getElementById('deck-list');
-            if (!state.decks.length) {
-                container.innerHTML = `<div class="col-span-full text-center py-12 bg-white rounded-3xl border border-dashed border-slate-300 text-slate-500 text-sm">尚未建立單字本，點擊右上角「＋ 新增單字本」開始吧！</div>`;
+            const streakCount = state.streak?.count || 0;
+            setTxt('header-streak-count', `${streakCount}天`);
+            setTxt('home-checkin-text', state.streak?.lastDate === todayStr() ? `今日已打卡 (${streakCount}天)` : `今日打卡 (${streakCount}天)`);
+
+            const listEl = document.getElementById('deck-list');
+            if (!listEl) return;
+            if (!state.decks || !state.decks.length) {
+                listEl.innerHTML = `<div class="col-span-full bg-white rounded-3xl p-8 border border-dashed border-slate-300 text-center space-y-2"><div class="text-sm font-bold text-slate-700">還沒有任何單字本</div><p class="text-xs text-slate-500">點擊右上角「新增單字本」，或前往「公用單字庫」快速加入 N5 單字！</p></div>`;
                 return;
             }
-            container.innerHTML = state.decks.map(d => {
-                const wc = (d.words || []).length;
-                const mc = (d.words || []).filter(w => getWordLevel(w) === 'mastered').length;
-                const dp = wc ? Math.round((mc / wc) * 100) : 0;
+            listEl.innerHTML = state.decks.map(d => {
+                const words = (d.words || []).filter(w => w.pos !== '句型' && w.pos !== '助詞');
+                const m = words.filter(w => getWordLevel(w) === 'mastered').length;
+                const p = words.length ? Math.round((m / words.length) * 100) : 0;
                 return `
-                    <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm hover:shadow-md transition cursor-pointer flex flex-col justify-between gap-4" onclick="openDeck('${d.id}')">
+                    <div onclick="openDeck('${d.id}')" class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm hover:border-slate-300 transition cursor-pointer flex flex-col justify-between gap-3">
                         <div class="flex items-start justify-between gap-2">
                             <div class="min-w-0">
-                                <h3 class="font-bold text-slate-900 truncate">${escapeHtml(d.name)}</h3>
-                                <p class="text-xs text-slate-500 mt-0.5 truncate">${escapeHtml(d.description || '無備註描述')}</p>
+                                <div class="font-bold text-slate-900 truncate">${escapeHtml(d.name)}</div>
+                                <div class="text-xs text-slate-500 truncate mt-0.5">${escapeHtml(d.description || '點擊查看單字清單')}</div>
                             </div>
                             <div class="flex items-center gap-1 shrink-0" onclick="event.stopPropagation()">
-                                <button onclick="openSharePublicModal('${d.id}')" title="分享至公用單字庫" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100 transition"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path stroke-linecap="round" stroke-linejoin="round" d="M3 12h18M12 3a15.3 15.3 0 014 9 15.3 15.3 0 01-4 9 15.3 15.3 0 01-4-9 15.3 15.3 0 014-9z"></path></svg></button>
-                                <button onclick="openDeckModal('${d.id}')" title="編輯" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100 transition"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg></button>
-                                <button onclick="deleteDeck('${d.id}')" title="刪除" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100 transition"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg></button>
+                                <button onclick="openDeckModal('${d.id}')" title="編輯單字本" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">✎</button>
+                                <button onclick="deleteDeck('${d.id}')" title="刪除單字本" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">🗑</button>
                             </div>
                         </div>
-                        <div class="space-y-2">
-                            <div class="flex items-center justify-between">
-                                <span class="text-xs text-slate-500">${wc} 個單字・精通 ${dp}%</span>
-                                <button onclick="event.stopPropagation(); openQuizSetupModal('${d.id}')" class="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold">▷ 測驗</button>
+                        <div class="space-y-1.5">
+                            <div class="flex items-center justify-between text-[11px] font-semibold text-slate-500">
+                                <span>${(d.words || []).length} 個項目</span>
+                                <span>精通 ${p}%</span>
                             </div>
                             <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                                <div class="h-full bg-slate-900 rounded-full" style="width:${dp}%"></div>
+                                <div class="h-full bg-slate-900 rounded-full transition-all" style="width:${p}%"></div>
                             </div>
                         </div>
                     </div>`;
             }).join('');
         }
-
-        function openStatusWordsView(status = 'weak') {
-            currentStatusFilter = status;
-            const searchEl = document.getElementById('status-search-input');
-            if (searchEl) searchEl.value = '';
-            renderStatusWordsList();
-            showView('status');
-        }
-        function setStatusWordsFilter(status) { currentStatusFilter = status; renderStatusWordsList(); }
-        function setWordLevelDirect(wordId, newLevel) {
-            const found = findWordInState(wordId);
-            if (!found) return;
-            found.word.level = newLevel;
-            persistState();
-            showToast('已更新熟練度');
-            if (!document.getElementById('view-status').classList.contains('hidden')) renderStatusWordsList();
-            else if (!document.getElementById('view-deck').classList.contains('hidden')) renderWordList();
-        }
-        function renderStatusWordsList() {
-            const all = getAllWords();
-            const counts = {
-                all: all.length,
-                new: all.filter(w => getWordLevel(w) === 'new').length,
-                weak: all.filter(w => getWordLevel(w) === 'weak').length,
-                learning: all.filter(w => getWordLevel(w) === 'learning').length,
-                mastered: all.filter(w => getWordLevel(w) === 'mastered').length
-            };
-            const tabs = [
-                { key: 'weak', label: '生疏', activeCls: 'bg-rose-600 text-white border-rose-600' },
-                { key: 'learning', label: '學習中', activeCls: 'bg-amber-500 text-white border-amber-500' },
-                { key: 'mastered', label: '已精通', activeCls: 'bg-emerald-600 text-white border-emerald-600' },
-                { key: 'new', label: '未學習', activeCls: 'bg-slate-600 text-white border-slate-600' },
-                { key: 'all', label: '全部', activeCls: 'bg-slate-900 text-white border-slate-900' }
-            ];
-            document.getElementById('status-filter-tabs').innerHTML = tabs.map(t => `<button onclick="setStatusWordsFilter('${t.key}')" class="px-3.5 py-1.5 rounded-full text-xs font-bold border whitespace-nowrap transition ${currentStatusFilter === t.key ? t.activeCls : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">${t.label} (${counts[t.key]})</button>`).join('');
-            const q = (document.getElementById('status-search-input')?.value || '').trim().toLowerCase();
-            const filtered = all.filter(w => (currentStatusFilter === 'all' || getWordLevel(w) === currentStatusFilter) && (!q || `${w.jp} ${w.kana || ''} ${w.meaning} ${w.deckName || ''}`.toLowerCase().includes(q)));
-            const container = document.getElementById('status-word-list');
-            if (!filtered.length) {
-                container.innerHTML = `<div class="text-center py-12 bg-white rounded-3xl border border-dashed border-slate-300 text-slate-400 text-xs">這個分類目前沒有單字喔！</div>`;
-                return;
-            }
-            container.innerHTML = filtered.map(w => {
-                const lv = getWordLevel(w);
-                return `
-                    <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm space-y-2.5">
-                        <div class="flex items-start justify-between gap-2">
-                            <div class="flex flex-wrap items-center gap-2 min-w-0">
-                                <span class="text-lg font-bold text-slate-900 font-jp">${escapeHtml(w.pos === '句型' ? (w.formula || w.jp) : w.jp)}</span>
-                                ${w.kana ? `<span class="text-xs text-slate-500 font-jp">${escapeHtml(w.kana)}</span>` : ''}
-                                <button onclick="speakJp('${escapeHtml(w.kana || w.jp).replace(/'/g, "\\'")}')" title="發音" class="p-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 transition inline-flex items-center justify-center"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg></button>
-                            </div>
-                            <button onclick="openDeck('${w.deckId}')" class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-semibold truncate max-w-[110px]">${escapeHtml(w.deckName)}</button>
-                        </div>
-                        <div class="text-sm font-medium text-slate-800">${escapeHtml(w.meaning)}</div>
-                        <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 flex-wrap">
-                            <div class="flex items-center gap-1.5">${w.pos ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${posBadgeClass(w.pos)}">${escapeHtml(w.pos)}</span>` : ''}${levelBadge(lv)}</div>
-                            <div class="flex items-center gap-1">
-                                <button onclick="setWordLevelDirect('${w.id}', 'weak')" class="px-2 py-1 rounded-lg text-[10px] font-bold ${lv === 'weak' ? 'bg-rose-600 text-white' : 'bg-rose-50 text-rose-700'}">生疏</button>
-                                <button onclick="setWordLevelDirect('${w.id}', 'learning')" class="px-2 py-1 rounded-lg text-[10px] font-bold ${lv === 'learning' ? 'bg-amber-500 text-white' : 'bg-amber-50 text-amber-700'}">學習中</button>
-                                <button onclick="setWordLevelDirect('${w.id}', 'mastered')" class="px-2 py-1 rounded-lg text-[10px] font-bold ${lv === 'mastered' ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-700'}">已精通</button>
-                            </div>
-                        </div>
-                    </div>`;
-            }).join('');
-        }
-        function startStatusQuiz() {
-            let pool = getAllWords().filter(w => w.pos !== '句型' && w.pos !== '助詞');
-            if (currentStatusFilter !== 'all') pool = pool.filter(w => getWordLevel(w) === currentStatusFilter);
-            if (!pool.length) return showToast('目前列表沒有可測驗的單字');
-            quizState = { mode: 'flashcard', direction: 'jp2zh', hideKanji: false, items: [...pool].sort(() => Math.random() - 0.5).slice(0, 20), index: 0, score: 0, answered: false, deckId: null, wrongItems: [] };
-            showView('quiz');
-            renderQuizQuestion();
-        }
-
         function openDeckModal(deckId = null) {
             const d = deckId ? state.decks.find(x => x.id === deckId) : null;
             document.getElementById('modal-deck-title').textContent = d ? '編輯單字本' : '新增單字本';
@@ -2070,1064 +2030,791 @@
             persistState();
             closeModal('modal-deck');
             renderHome();
-            showToast(id ? '已更新單字本' : '已新增單字本');
-        }
-        function deleteDeck(deckId) {
-            const idx = state.decks.findIndex(x => x.id === deckId);
-            if (idx === -1) return;
-            state.decks.splice(idx, 1);
-            persistState();
-            renderHome();
-            showToast('已刪除單字本');
+            showToast(id ? '已更新單字本' : '已建立單字本');
         }
         function openDeck(deckId) {
+            const d = state.decks.find(x => x.id === deckId);
+            if (!d) return showView('home');
             currentDeckId = deckId;
             batchSelectMode = false;
             selectedWordIds.clear();
-            const d = state.decks.find(x => x.id === deckId);
-            if (!d) return showView('home');
             document.getElementById('deck-view-title').textContent = d.name;
-            document.getElementById('deck-view-desc').textContent = d.description || '點擊右上角新增單字或句型';
-            renderWordList();
+            document.getElementById('deck-view-desc').textContent = d.description || '';
+            document.getElementById('word-search-input').value = '';
+            document.getElementById('word-filter-pos').value = 'all';
+            document.getElementById('word-filter-status').value = 'all';
+            document.getElementById('batch-action-bar')?.classList.add('hidden');
             showView('deck');
-        }
-
-        function toggleBatchSelectMode() {
-            batchSelectMode = !batchSelectMode;
-            if (!batchSelectMode) selectedWordIds.clear();
             renderWordList();
         }
-        function startWordLongPress(wordId, event) {
-            if (batchSelectMode) return;
-            if (event && event.target && event.target.closest('button, input, a')) return;
-            wordLongPressTriggered = false;
-            clearTimeout(wordLongPressTimer);
-            wordLongPressTimer = setTimeout(() => {
-                wordLongPressTriggered = true;
-                batchSelectMode = true;
-                selectedWordIds.add(wordId);
-                if (navigator.vibrate) {
-                    try { navigator.vibrate(25); } catch (e) {}
-                }
-                renderWordList();
-            }, 450);
-        }
-        function cancelWordLongPress() {
-            clearTimeout(wordLongPressTimer);
-            wordLongPressTimer = null;
-        }
-        function handleWordCardClick(wordId) {
-            if (wordLongPressTriggered) {
-                wordLongPressTriggered = false;
-                return;
-            }
-            if (batchSelectMode) {
-                toggleWordSelection(wordId);
-                renderWordList();
-            }
-        }
-        function toggleWordSelection(wordId) {
-            if (selectedWordIds.has(wordId)) selectedWordIds.delete(wordId);
-            else selectedWordIds.add(wordId);
-            updateBatchActionBar();
-        }
-        function getFilteredWordsInCurrentDeck() {
+        function getFilteredDeckWords() {
             const d = state.decks.find(x => x.id === currentDeckId);
             if (!d) return [];
-            const q = document.getElementById('word-search-input').value.trim().toLowerCase();
-            const posF = document.getElementById('word-filter-pos').value;
-            const statusF = document.getElementById('word-filter-status').value;
+            const q = (document.getElementById('word-search-input')?.value || '').trim().toLowerCase();
+            const pos = document.getElementById('word-filter-pos')?.value || 'all';
+            const st = document.getElementById('word-filter-status')?.value || 'all';
             return (d.words || []).filter(w => {
-                if (posF !== 'all' && w.pos !== posF) return false;
-                if (statusF === 'star' && !w.starred) return false;
-                if (['weak', 'learning', 'mastered'].includes(statusF) && getWordLevel(w) !== statusF) return false;
-                if (q && !`${w.jp} ${w.kana || ''} ${w.meaning} ${w.formula || ''} ${w.confuse || ''}`.toLowerCase().includes(q)) return false;
+                if (pos !== 'all' && (w.pos || '') !== pos) return false;
+                const lv = getWordLevel(w);
+                if (st === 'star' && !w.starred) return false;
+                if (st === 'weak' && lv !== 'weak' && lv !== 'new') return false;
+                if (st === 'learning' && lv !== 'learning') return false;
+                if (st === 'mastered' && lv !== 'mastered') return false;
+                if (q) {
+                    const hay = `${w.jp || ''} ${w.kana || ''} ${w.meaning || ''} ${w.formula || ''}`.toLowerCase();
+                    if (!hay.includes(q)) return false;
+                }
                 return true;
             });
         }
-        function selectAllFilteredWords() { getFilteredWordsInCurrentDeck().forEach(w => selectedWordIds.add(w.id)); renderWordList(); }
-        function clearBatchSelection() { selectedWordIds.clear(); renderWordList(); }
-        function updateBatchActionBar() {
-            const bar = document.getElementById('batch-action-bar');
-            const countEl = document.getElementById('batch-selected-count');
-            if (bar) bar.classList.toggle('hidden', !batchSelectMode);
-            if (countEl) countEl.textContent = `已選取 ${selectedWordIds.size} 項`;
+        function renderWordList() {
+            const listEl = document.getElementById('word-list');
+            if (!listEl) return;
+            const words = getFilteredDeckWords();
+            if (!words.length) {
+                listEl.innerHTML = `<div class="bg-white rounded-3xl p-8 border border-dashed border-slate-300 text-center text-xs text-slate-500">找不到符合條件的單字</div>`;
+                return;
+            }
+            const lvMap = { new: ['新單字', 'bg-slate-100 text-slate-600'], weak: ['生疏', 'bg-rose-50 text-rose-700'], learning: ['學習中', 'bg-amber-50 text-amber-700'], mastered: ['已精通', 'bg-emerald-50 text-emerald-700'] };
+            listEl.innerHTML = words.map(w => {
+                const lv = getWordLevel(w);
+                const [lvTxt, lvCls] = lvMap[lv] || lvMap.new;
+                const isSelected = selectedWordIds.has(w.id);
+                const speakText = (w.kana || w.jp || '').replace(/'/g, "\\'");
+                return `
+                    <div onclick="handleWordCardClick('${w.id}')" onmousedown="startWordLongPress('${w.id}')" onmouseup="cancelWordLongPress()" onmouseleave="cancelWordLongPress()" ontouchstart="startWordLongPress('${w.id}')" ontouchend="cancelWordLongPress()" ontouchmove="cancelWordLongPress()"
+                         class="bg-white rounded-2xl p-4 border ${isSelected ? 'border-sky-500 ring-2 ring-sky-200' : 'border-slate-200/80'} shadow-sm transition space-y-1.5">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0 flex-1">
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    ${batchSelectMode ? `<input type="checkbox" ${isSelected ? 'checked' : ''} onclick="event.stopPropagation(); toggleWordSelection('${w.id}')" class="accent-sky-600 w-4 h-4 mr-1">` : ''}
+                                    <span class="font-bold text-base text-slate-900 font-jp">${escapeHtml(w.pos === '句型' ? (w.formula || w.jp) : w.jp)}</span>
+                                    ${w.kana && w.kana !== w.jp ? `<span class="text-xs text-slate-500 font-jp">${escapeHtml(w.kana)}</span>` : ''}
+                                    ${w.pos ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${posBadgeClass(w.pos)}">${escapeHtml(w.pos)}</span>` : ''}
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${lvCls}">${lvTxt}</span>
+                                </div>
+                                <div class="text-sm text-slate-700 mt-1">${escapeHtml(w.meaning)}</div>
+                                ${w.example ? `<div class="text-xs text-slate-500 font-jp mt-1">${escapeHtml(w.example)}</div>` : ''}
+                            </div>
+                            <div class="flex items-center gap-1 shrink-0" onclick="event.stopPropagation()">
+                                <button onclick="speakJp('${speakText}')" title="發音" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100">🔊</button>
+                                <button onclick="toggleStarWord('${w.id}')" title="收藏" class="p-1.5 rounded-lg ${w.starred ? 'text-amber-400' : 'text-slate-300 hover:text-amber-400'}">★</button>
+                                <button onclick="openMoveWordModal('${w.id}', '${currentDeckId}')" title="移動" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">⇄</button>
+                                <button onclick="openWordModal('${w.id}')" title="編輯" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">✎</button>
+                                <button onclick="deleteWord('${w.id}', '${currentDeckId}')" title="刪除" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50">🗑</button>
+                            </div>
+                        </div>
+                    </div>`;
+            }).join('');
         }
-        function openBatchMoveModal() {
-            if (!selectedWordIds.size) return showToast('請先勾選要移動的單字');
-            const srcId = currentDeckId || '__STANDALONE__';
-            document.getElementById('move-word-id').value = '__BATCH__';
-            document.getElementById('move-word-source-deck').value = srcId;
-            document.getElementById('move-word-label').textContent = `已選取 ${selectedWordIds.size} 個項目`;
-            const sel = document.getElementById('move-word-target-deck');
-            const options = [];
-            if (srcId !== '__STANDALONE__') options.push(`<option value="__STANDALONE__">無（獨立筆記）</option>`);
-            state.decks.forEach(d => { if (d.id !== srcId) options.push(`<option value="${d.id}">${escapeHtml(d.name)}</option>`); });
-            sel.innerHTML = options.join('');
-            openModal('modal-move-word');
+        function toggleStarWord(wordId) {
+            const f = findWordInState(wordId);
+            if (!f) return;
+            f.word.starred = !f.word.starred;
+            persistState();
+            renderWordList();
         }
-
         function toggleGrammarFields() {
-            const pos = document.getElementById('input-word-pos').value;
-            const isParticle = pos === '助詞';
+            const pos = document.getElementById('input-word-pos')?.value || '';
             const isGrammar = pos === '句型';
-            document.getElementById('grammar-extra-fields').classList.toggle('hidden', !isGrammar);
-            document.getElementById('field-word-jp').classList.toggle('hidden', isGrammar);
-            document.getElementById('field-word-kana').classList.toggle('hidden', isParticle || isGrammar);
-            document.getElementById('field-word-masu').classList.toggle('hidden', isParticle || isGrammar);
-            document.getElementById('field-word-example').classList.toggle('hidden', isGrammar);
-            document.getElementById('field-particle-confuse').classList.toggle('hidden', !isParticle);
-            document.getElementById('label-word-jp').textContent = isParticle ? '助詞 *' : '日文單字 *';
-            document.getElementById('label-word-meaning').textContent = isParticle ? '使用時機 *' : (isGrammar ? '中文意思 / 句型說明 *' : '中文意思 *');
-        }
-        function populateWordDeckSelect(selectedDeckId) {
-            const sel = document.getElementById('input-word-deck');
-            if (!sel) return;
-            sel.innerHTML = `<option value="__STANDALONE__">無（獨立筆記）</option>` + state.decks.map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('');
-            sel.value = (selectedDeckId === '__STANDALONE__' || state.decks.some(d => d.id === selectedDeckId)) ? selectedDeckId : '__STANDALONE__';
-        }
-        function openWordModal(wordId = null, presetPos = '', deckIdOverride = undefined) {
-            if (deckIdOverride !== undefined) currentDeckId = deckIdOverride;
-            const sourceDeckId = currentDeckId || '__STANDALONE__';
-            const list = sourceDeckId === '__STANDALONE__' ? (state.grammarNotes || []) : (state.decks.find(x => x.id === sourceDeckId)?.words || []);
-            const w = wordId ? list.find(x => x.id === wordId) : null;
-            populateWordDeckSelect(sourceDeckId);
-            document.getElementById('modal-word-title').textContent = w ? '編輯' : (presetPos === '句型' ? '新增句型筆記' : (presetPos === '助詞' ? '新增助詞筆記' : '新增日文單字'));
-            document.getElementById('input-word-id').value = w ? w.id : '';
-            document.getElementById('input-word-jp').value = w ? w.jp : '';
-            document.getElementById('input-word-kana').value = w ? (w.kana || '') : '';
-            document.getElementById('input-word-masu').value = w ? (w.masu || '') : '';
-            document.getElementById('input-word-pos').value = w ? (w.pos || '') : presetPos;
-            document.getElementById('input-word-meaning').value = w ? w.meaning : '';
-            document.getElementById('input-word-example').value = w ? (w.example || '') : '';
-            document.getElementById('input-word-formula').value = w ? (w.formula || w.jp || '') : '';
-            document.getElementById('input-word-examples').value = (w && Array.isArray(w.examples)) ? w.examples.join('\n') : '';
-            document.getElementById('input-word-confuse').value = w ? (w.confuse || '') : '';
-            toggleGrammarFields();
-            checkDuplicateWord();
-            openModal('modal-word');
+            const isParticle = pos === '助詞';
+            document.getElementById('grammar-extra-fields')?.classList.toggle('hidden', !isGrammar);
+            document.getElementById('field-particle-confuse')?.classList.toggle('hidden', !isParticle);
+            document.getElementById('field-word-masu')?.classList.toggle('hidden', isGrammar || isParticle);
         }
         function checkDuplicateWord() {
             const hint = document.getElementById('word-duplicate-hint');
             if (!hint) return;
-            const pos = document.getElementById('input-word-pos').value;
-            if (pos === '句型' || pos === '助詞') { hint.classList.add('hidden'); return; }
-            const editingId = document.getElementById('input-word-id').value;
+            const id = document.getElementById('input-word-id').value;
             const jp = document.getElementById('input-word-jp').value.trim();
-            const kana = document.getElementById('input-word-kana').value.trim();
-            if (!jp && !kana) { hint.classList.add('hidden'); return; }
-            const matches = [];
-            state.decks.forEach(deck => (deck.words || []).forEach(w => {
-                if (editingId && w.id === editingId) return;
-                if ((jp && w.jp === jp) || (kana && w.kana === kana)) matches.push({ deckName: deck.name, jp: w.jp, meaning: w.meaning });
-            }));
-            if (!matches.length) { hint.classList.add('hidden'); return; }
-            hint.innerHTML = `💡 提醒：此單字已存在於 ${matches.slice(0, 2).map(m => `「${escapeHtml(m.deckName)}」`).join('、')}`;
-            hint.classList.remove('hidden');
+            if (!jp || id) { hint.classList.add('hidden'); return; }
+            const dup = getAllWords().find(w => w.jp === jp);
+            if (dup) {
+                hint.textContent = `⚠️ 「${dup.jp}」已存在於單字本「${dup.deckName}」（${dup.meaning}）`;
+                hint.classList.remove('hidden');
+            } else hint.classList.add('hidden');
         }
-        function getListByDeckId(deckId) {
-            if (deckId === '__STANDALONE__') { if (!Array.isArray(state.grammarNotes)) state.grammarNotes = []; return state.grammarNotes; }
-            const d = state.decks.find(x => x.id === deckId);
-            return d ? d.words : null;
-        }
-        function openMoveWordModal(wordId, sourceDeckId = currentDeckId) {
-            const srcId = sourceDeckId || '__STANDALONE__';
-            const srcList = getListByDeckId(srcId);
-            const w = srcList?.find(x => x.id === wordId);
-            if (!w) return;
-            document.getElementById('move-word-id').value = wordId;
-            document.getElementById('move-word-source-deck').value = srcId;
-            document.getElementById('move-word-label').textContent = w.pos === '句型' ? (w.formula || w.jp) : w.jp;
-            const sel = document.getElementById('move-word-target-deck');
-            const options = [];
-            if (srcId !== '__STANDALONE__') options.push(`<option value="__STANDALONE__">無（獨立筆記）</option>`);
-            state.decks.forEach(d => { if (d.id !== srcId) options.push(`<option value="${d.id}">${escapeHtml(d.name)}</option>`); });
-            sel.innerHTML = options.join('');
-            openModal('modal-move-word');
-        }
-        function confirmMoveWord() {
-            const wordId = document.getElementById('move-word-id').value;
-            const sourceDeckId = document.getElementById('move-word-source-deck').value || '__STANDALONE__';
-            const targetDeckId = document.getElementById('move-word-target-deck').value;
-            if (!targetDeckId || sourceDeckId === targetDeckId) { closeModal('modal-move-word'); return; }
-            const sourceList = getListByDeckId(sourceDeckId);
-            const targetList = getListByDeckId(targetDeckId);
-            if (!sourceList || !targetList) return;
-            if (wordId === '__BATCH__') {
-                const moved = [];
-                for (let i = sourceList.length - 1; i >= 0; i--) {
-                    if (selectedWordIds.has(sourceList[i].id)) moved.unshift(sourceList.splice(i, 1)[0]);
-                }
-                targetList.unshift(...moved);
-                selectedWordIds.clear();
-                batchSelectMode = false;
-                persistState();
-                closeModal('modal-move-word');
-                renderWordList();
-                showToast(`已移動 ${moved.length} 個項目`);
-                return;
-            }
-            const idx = sourceList.findIndex(x => x.id === wordId);
-            if (idx === -1) return;
-            const [word] = sourceList.splice(idx, 1);
-            targetList.unshift(word);
-            persistState();
-            closeModal('modal-move-word');
-            if (!document.getElementById('view-grammar').classList.contains('hidden')) openGrammarLibraryView();
-            else renderWordList();
-            showToast('已移動');
+        function openWordModal(wordId = null, presetPos = '', deckIdOverride = null) {
+            const targetDeckId = deckIdOverride || currentDeckId || state.decks[0]?.id || '__STANDALONE__';
+            const sel = document.getElementById('input-word-deck');
+            sel.innerHTML = `<option value="__STANDALONE__">無（獨立筆記）</option>` + (state.decks || []).map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('');
+            const found = wordId ? findWordInState(wordId) : null;
+            const w = found ? found.word : null;
+            document.getElementById('modal-word-title').textContent = w ? '編輯項目' : (presetPos === '句型' ? '新增句型筆記' : '新增日文單字');
+            document.getElementById('input-word-id').value = w ? w.id : '';
+            sel.value = found ? (found.deck ? found.deck.id : '__STANDALONE__') : targetDeckId;
+            document.getElementById('input-word-pos').value = w ? (w.pos || '') : presetPos;
+            document.getElementById('input-word-jp').value = w ? (w.jp || '') : '';
+            document.getElementById('input-word-kana').value = w ? (w.kana || '') : '';
+            document.getElementById('input-word-masu').value = w ? (w.masu || '') : '';
+            document.getElementById('input-word-formula').value = w ? (w.formula || '') : '';
+            document.getElementById('input-word-examples').value = w && Array.isArray(w.examples) ? w.examples.join('\n') : '';
+            document.getElementById('input-word-meaning').value = w ? (w.meaning || '') : '';
+            document.getElementById('input-word-example').value = w ? (w.example || '') : '';
+            document.getElementById('input-word-confuse').value = w ? (w.confuse || '') : '';
+            document.getElementById('word-duplicate-hint')?.classList.add('hidden');
+            toggleGrammarFields();
+            openModal('modal-word');
         }
         function saveWord() {
-            const sourceDeckId = currentDeckId || '__STANDALONE__';
-            const targetDeckId = document.getElementById('input-word-deck').value || '__STANDALONE__';
-            const sourceList = getListByDeckId(sourceDeckId);
-            const targetList = getListByDeckId(targetDeckId);
-            if (!targetList) return;
             const id = document.getElementById('input-word-id').value;
+            const targetDeckId = document.getElementById('input-word-deck').value;
             const pos = document.getElementById('input-word-pos').value;
-            const isParticle = pos === '助詞', isGrammar = pos === '句型';
-            let jp = document.getElementById('input-word-jp').value.trim();
-            let kana = (isParticle || isGrammar) ? '' : document.getElementById('input-word-kana').value.trim();
-            let masu = (isParticle || isGrammar) ? '' : document.getElementById('input-word-masu').value.trim();
-            let meaning = document.getElementById('input-word-meaning').value.trim();
-            let example = isGrammar ? '' : document.getElementById('input-word-example').value.trim();
-            const confuse = isParticle ? document.getElementById('input-word-confuse').value.trim() : '';
-            const formula = isGrammar ? document.getElementById('input-word-formula').value.trim() : '';
-            const examplesRaw = isGrammar ? document.getElementById('input-word-examples').value.trim() : '';
-            const examples = examplesRaw ? examplesRaw.split('\n').map(s => s.trim()).filter(Boolean) : [];
-            if (isGrammar) { if (!formula || !meaning) return showToast('請填寫句型公式與中文意思'); jp = formula; }
-            else { if (!jp || !meaning) return showToast('請填寫日文與中文意思'); }
-            if (id && sourceList) {
-                const idx = sourceList.findIndex(x => x.id === id);
-                if (idx !== -1) {
-                    const updated = { ...sourceList[idx], jp, kana, masu, pos, meaning, example, confuse, formula, examples };
-                    if (sourceDeckId !== targetDeckId) { sourceList.splice(idx, 1); targetList.unshift(updated); }
-                    else sourceList[idx] = updated;
+            const jp = document.getElementById('input-word-jp').value.trim();
+            const formula = document.getElementById('input-word-formula').value.trim();
+            const meaning = document.getElementById('input-word-meaning').value.trim();
+            if ((!jp && !formula) || !meaning) return showToast('請填寫日文與中文意思');
+            const payload = {
+                id: id || uid(),
+                jp: jp || formula,
+                kana: document.getElementById('input-word-kana').value.trim(),
+                masu: document.getElementById('input-word-masu').value.trim(),
+                pos,
+                formula,
+                meaning,
+                example: document.getElementById('input-word-example').value.trim(),
+                examples: document.getElementById('input-word-examples').value.split('\n').map(s => s.trim()).filter(Boolean),
+                confuse: document.getElementById('input-word-confuse').value.trim(),
+                starred: false,
+                level: 'new'
+            };
+            if (id) {
+                const found = findWordInState(id);
+                if (found) {
+                    payload.starred = found.word.starred;
+                    payload.level = found.word.level;
+                    if (found.deck) found.deck.words = found.deck.words.filter(x => x.id !== id);
+                    else state.grammarNotes = (state.grammarNotes || []).filter(x => x.id !== id);
                 }
+            } else recordDailyActivity('added');
+
+            if (targetDeckId === '__STANDALONE__') {
+                if (!Array.isArray(state.grammarNotes)) state.grammarNotes = [];
+                state.grammarNotes.unshift(payload);
             } else {
-                targetList.unshift({ id: uid(), jp, kana, masu, pos, meaning, example, confuse, formula, examples, starred: false, level: 'new' });
-                recordDailyActivity('added');
+                const d = state.decks.find(x => x.id === targetDeckId);
+                if (d) d.words.unshift(payload);
             }
             persistState();
             closeModal('modal-word');
             if (!document.getElementById('view-grammar').classList.contains('hidden')) openGrammarLibraryView();
-            else renderWordList();
+            else if (currentDeckId) renderWordList();
+            else renderHome();
             showToast(id ? '已更新' : '已新增');
         }
-        function toggleStarWord(wordId, deckId = currentDeckId) {
-            const list = deckId === '__STANDALONE__' ? (state.grammarNotes || []) : (state.decks.find(x => x.id === deckId)?.words || []);
-            const w = list.find(x => x.id === wordId);
-            if (!w) return;
-            w.starred = !w.starred;
-            persistState();
-            if (!document.getElementById('view-grammar').classList.contains('hidden')) openGrammarLibraryView();
-            else if (!document.getElementById('view-deck').classList.contains('hidden')) renderWordList();
+        function openMoveWordModal(wordId, sourceDeckId) {
+            document.getElementById('move-word-id').value = wordId;
+            document.getElementById('move-word-source-deck').value = sourceDeckId;
+            const found = findWordInState(wordId);
+            document.getElementById('move-word-label').textContent = found ? found.word.jp : '';
+            const sel = document.getElementById('move-word-target-deck');
+            sel.innerHTML = (state.decks || []).map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('') + `<option value="__STANDALONE__">無（獨立筆記）</option>`;
+            openModal('modal-move-word');
         }
-        function deleteWord(wordId, deckId = currentDeckId) {
-            if (deckId === '__STANDALONE__') state.grammarNotes = (state.grammarNotes || []).filter(x => x.id !== wordId);
-            else { const d = state.decks.find(x => x.id === deckId); if (d) d.words = d.words.filter(x => x.id !== wordId); }
+        function confirmMoveWord() {
+            const wordId = document.getElementById('move-word-id').value;
+            const targetId = document.getElementById('move-word-target-deck').value;
+            const ids = wordId === '__BATCH__' ? [...selectedWordIds] : [wordId];
+            if (!ids.length) return closeModal('modal-move-word');
+            const targetDeck = targetId === '__STANDALONE__' ? null : state.decks.find(x => x.id === targetId);
+            ids.forEach(id => {
+                const f = findWordInState(id);
+                if (!f) return;
+                if (f.deck) f.deck.words = f.deck.words.filter(x => x.id !== id);
+                else state.grammarNotes = (state.grammarNotes || []).filter(x => x.id !== id);
+                if (targetDeck) targetDeck.words.unshift(f.word);
+                else { if (!Array.isArray(state.grammarNotes)) state.grammarNotes = []; state.grammarNotes.unshift(f.word); }
+            });
+            selectedWordIds.clear();
+            batchSelectMode = false;
+            document.getElementById('batch-action-bar')?.classList.add('hidden');
             persistState();
-            if (!document.getElementById('view-grammar').classList.contains('hidden')) openGrammarLibraryView();
-            else renderWordList();
-            showToast('已刪除');
+            closeModal('modal-move-word');
+            renderWordList();
+            showToast(`已移動 ${ids.length} 個項目`);
+        }
+        function toggleBatchSelectMode() {
+            batchSelectMode = !batchSelectMode;
+            if (!batchSelectMode) selectedWordIds.clear();
+            document.getElementById('batch-action-bar')?.classList.toggle('hidden', !batchSelectMode);
+            updateBatchSelectedCount();
+            renderWordList();
+        }
+        function startWordLongPress(wordId) {
+            wordLongPressTriggered = false;
+            clearTimeout(wordLongPressTimer);
+            wordLongPressTimer = setTimeout(() => {
+                wordLongPressTriggered = true;
+                if (!batchSelectMode) { batchSelectMode = true; document.getElementById('batch-action-bar')?.classList.remove('hidden'); }
+                toggleWordSelection(wordId);
+            }, 500);
+        }
+        function cancelWordLongPress() { clearTimeout(wordLongPressTimer); }
+        function handleWordCardClick(wordId) {
+            if (wordLongPressTriggered) { wordLongPressTriggered = false; return; }
+            if (batchSelectMode) toggleWordSelection(wordId);
+        }
+        function toggleWordSelection(wordId) {
+            if (selectedWordIds.has(wordId)) selectedWordIds.delete(wordId);
+            else selectedWordIds.add(wordId);
+            updateBatchSelectedCount();
+            renderWordList();
+        }
+        function updateBatchSelectedCount() {
+            const el = document.getElementById('batch-selected-count');
+            if (el) el.textContent = `已選取 ${selectedWordIds.size} 項`;
+        }
+        function selectAllFilteredWords() {
+            getFilteredDeckWords().forEach(w => selectedWordIds.add(w.id));
+            updateBatchSelectedCount();
+            renderWordList();
+        }
+        function clearBatchSelection() {
+            selectedWordIds.clear();
+            updateBatchSelectedCount();
+            renderWordList();
+        }
+        function openBatchMoveModal() {
+            if (!selectedWordIds.size) return showToast('請先選取項目');
+            document.getElementById('move-word-id').value = '__BATCH__';
+            document.getElementById('move-word-source-deck').value = currentDeckId || '';
+            document.getElementById('move-word-label').textContent = `已選取 ${selectedWordIds.size} 個項目`;
+            const sel = document.getElementById('move-word-target-deck');
+            sel.innerHTML = (state.decks || []).map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('') + `<option value="__STANDALONE__">無（獨立筆記）</option>`;
+            openModal('modal-move-word');
         }
 
-        function posBadgeClass(pos) {
-            if (pos === '句型') return 'bg-violet-50 text-violet-700 border border-violet-200/70';
-            if (pos === '助詞') return 'bg-sky-50 text-sky-700 border border-sky-200/70';
-            return 'bg-slate-100 text-slate-600';
+        // ==================== 熟練度清單 & 學習回顧 ====================
+        function openStatusWordsView(filter = 'weak') {
+            currentStatusFilter = filter;
+            showView('status');
+            renderStatusWordsList();
         }
-        function levelBadge(level) {
-            if (level === 'mastered') return '<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold">已精通</span>';
-            if (level === 'learning') return '<span class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[10px] font-bold">學習中</span>';
-            if (level === 'weak') return '<span class="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 text-[10px] font-bold">生疏</span>';
-            return '<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-bold">未學習</span>';
+        function setStatusWordsFilter(filter) {
+            currentStatusFilter = filter;
+            renderStatusWordsList();
         }
-
-        function renderWordList() {
-            const d = state.decks.find(x => x.id === currentDeckId);
-            if (!d) return;
-            updateBatchActionBar();
-            const filtered = getFilteredWordsInCurrentDeck();
-            const container = document.getElementById('word-list');
-            if (!filtered.length) {
-                container.innerHTML = `<div class="text-center py-10 bg-white rounded-3xl border border-dashed border-slate-200 text-slate-400 text-xs">目前沒有符合條件的單字</div>`;
+        function getStatusWords() {
+            const q = (document.getElementById('status-search-input')?.value || '').trim().toLowerCase();
+            return getAllWords().filter(w => {
+                if (w.pos === '句型' || w.pos === '助詞') return false;
+                const lv = getWordLevel(w);
+                if (currentStatusFilter === 'weak' && lv !== 'weak' && lv !== 'new') return false;
+                if (currentStatusFilter === 'learning' && lv !== 'learning') return false;
+                if (currentStatusFilter === 'mastered' && lv !== 'mastered') return false;
+                if (q && !`${w.jp} ${w.kana || ''} ${w.meaning || ''} ${w.deckName || ''}`.toLowerCase().includes(q)) return false;
+                return true;
+            });
+        }
+        function renderStatusWordsList() {
+            const tabs = [
+                ['all', '全部'], ['weak', '生疏'], ['learning', '學習中'], ['mastered', '已精通']
+            ];
+            document.getElementById('status-filter-tabs').innerHTML = tabs.map(([k, label]) =>
+                `<button onclick="setStatusWordsFilter('${k}')" class="px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition ${currentStatusFilter === k ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'}">${label}</button>`
+            ).join('');
+            const words = getStatusWords();
+            const listEl = document.getElementById('status-word-list');
+            if (!words.length) {
+                listEl.innerHTML = `<div class="bg-white rounded-3xl p-8 border border-dashed border-slate-300 text-center text-xs text-slate-500">目前沒有符合條件的單字</div>`;
                 return;
             }
-            container.innerHTML = filtered.map(w => {
-                const isSelected = selectedWordIds.has(w.id);
+            listEl.innerHTML = words.map(w => {
+                const lv = getWordLevel(w);
                 return `
-                <div class="bg-white rounded-2xl p-4 border ${batchSelectMode && isSelected ? 'border-sky-500 ring-1 ring-sky-500 bg-sky-50/20' : 'border-slate-200/80'} shadow-sm space-y-2 transition select-none ${batchSelectMode ? 'cursor-pointer' : ''}"
-                     onpointerdown="startWordLongPress('${w.id}', event)"
-                     onpointerup="cancelWordLongPress()"
-                     onpointerleave="cancelWordLongPress()"
-                     onpointercancel="cancelWordLongPress()"
-                     oncontextmenu="if (!batchSelectMode) { event.preventDefault(); startWordLongPress('${w.id}', event); }"
-                     onclick="handleWordCardClick('${w.id}')">
-                    <div class="flex items-start justify-between gap-2">
-                        <div class="flex items-start gap-2.5 min-w-0">
-                            ${batchSelectMode ? `<input type="checkbox" ${isSelected ? 'checked' : ''} onclick="event.stopPropagation(); toggleWordSelection('${w.id}'); renderWordList();" class="mt-1.5 w-4 h-4 accent-sky-600 rounded shrink-0">` : ''}
-                            <div class="flex flex-wrap items-center gap-2 min-w-0">
-                                <span class="text-lg font-bold text-slate-900 font-jp">${escapeHtml(w.pos === '句型' ? (w.formula || w.jp) : w.jp)}</span>
-                                ${w.kana ? `<span class="text-xs text-slate-500 font-jp">${escapeHtml(w.kana)}</span>` : ''}
-                                ${w.masu ? `<span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-bold font-jp">ます形：${escapeHtml(w.masu)}</span>` : ''}
-                                <button onclick="event.stopPropagation(); speakJp('${escapeHtml(w.kana || w.jp).replace(/'/g, "\\'")}')" title="發音" class="p-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 transition inline-flex items-center justify-center"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg></button>
+                    <div class="bg-white rounded-2xl p-4 border border-slate-200/80 flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="font-bold font-jp text-slate-900">${escapeHtml(w.jp)}</span>
+                                ${w.kana && w.kana !== w.jp ? `<span class="text-xs text-slate-500 font-jp">${escapeHtml(w.kana)}</span>` : ''}
+                                <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">${escapeHtml(w.deckName)}</span>
                             </div>
+                            <div class="text-xs text-slate-700 mt-0.5">${escapeHtml(w.meaning)}</div>
                         </div>
-                        <div class="flex items-center gap-1 shrink-0" onclick="event.stopPropagation()">
-                            <button onclick="toggleStarWord('${w.id}')" class="p-1.5 rounded-lg ${w.starred ? 'text-slate-900' : 'text-slate-300 hover:text-slate-600'}"><svg class="w-4 h-4" fill="${w.starred ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"></path></svg></button>
-                            <button onclick="openMoveWordModal('${w.id}', '${currentDeckId}')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path></svg></button>
-                            <button onclick="openWordModal('${w.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg></button>
-                            <button onclick="deleteWord('${w.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg></button>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button onclick="setWordLevelDirect('${w.id}', 'weak')" class="px-2 py-1 rounded-lg text-[10px] font-bold ${lv === 'weak' || lv === 'new' ? 'bg-rose-600 text-white' : 'bg-rose-50 text-rose-600'}">生疏</button>
+                            <button onclick="setWordLevelDirect('${w.id}', 'learning')" class="px-2 py-1 rounded-lg text-[10px] font-bold ${lv === 'learning' ? 'bg-amber-500 text-white' : 'bg-amber-50 text-amber-700'}">學中</button>
+                            <button onclick="setWordLevelDirect('${w.id}', 'mastered')" class="px-2 py-1 rounded-lg text-[10px] font-bold ${lv === 'mastered' ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-700'}">精通</button>
                         </div>
-                    </div>
-                    <div class="flex items-center gap-1.5">${w.pos ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${posBadgeClass(w.pos)}">${escapeHtml(w.pos)}</span>` : ''}${levelBadge(getWordLevel(w))}</div>
-                    ${w.meaning ? `<div class="text-sm font-medium text-slate-800 pt-0.5">${w.pos === '助詞' ? `<span class="text-sky-700 font-bold">使用時機：</span>` : ''}${escapeHtml(w.meaning)}</div>` : ''}
-                    ${w.example ? `<div class="text-xs text-slate-500 font-jp leading-relaxed">${escapeHtml(w.example)}</div>` : ''}
-                    ${w.confuse ? `<div class="text-[11px] px-2.5 py-1.5 rounded-xl bg-amber-50 text-amber-900 border border-amber-200/70"><span class="font-bold">💡 易混淆：</span>${escapeHtml(w.confuse)}</div>` : ''}
-                </div>`;
+                    </div>`;
             }).join('');
         }
+        function setWordLevelDirect(wordId, level) {
+            const f = findWordInState(wordId);
+            if (!f) return;
+            f.word.level = level;
+            persistState();
+            renderStatusWordsList();
+        }
+        function startStatusQuiz() {
+            const items = getStatusWords().sort(() => Math.random() - 0.5).slice(0, 15);
+            if (!items.length) return showToast('目前沒有可測驗的單字');
+            quizState = { mode: 'choice', direction: 'jp2zh', hideKanji: false, items, index: 0, score: 0, answered: false, deckId: null, wrongItems: [], isGiftChallenge: false, giftId: null };
+            showView('quiz');
+            renderQuizQuestion();
+        }
+        function openReviewReportModal() {
+            renderReportCalendar();
+            openModal('modal-report');
+        }
+        function changeReportMonth(delta) {
+            reportCalendarMonth += delta;
+            if (reportCalendarMonth < 0) { reportCalendarMonth = 11; reportCalendarYear--; }
+            if (reportCalendarMonth > 11) { reportCalendarMonth = 0; reportCalendarYear++; }
+            renderReportCalendar();
+        }
+        function renderReportCalendar() {
+            const content = document.getElementById('report-content');
+            if (!content) return;
+            const y = reportCalendarYear, m = reportCalendarMonth;
+            const firstDay = new Date(y, m, 1).getDay();
+            const daysInMonth = new Date(y, m + 1, 0).getDate();
+            const checkSet = new Set(state.checkInDates || []);
+            let cells = '';
+            for (let i = 0; i < firstDay; i++) cells += `<div></div>`;
+            for (let d = 1; d <= daysInMonth; d++) {
+                const ds = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                const checked = checkSet.has(ds);
+                cells += `<div class="h-8 rounded-xl flex items-center justify-center text-xs font-bold ${checked ? 'bg-slate-900 text-white' : 'bg-slate-50 text-slate-600'}">${d}</div>`;
+            }
+            content.innerHTML = `
+                <div class="flex items-center justify-between">
+                    <button onclick="changeReportMonth(-1)" class="px-2.5 py-1 rounded-lg bg-slate-100 text-xs font-bold">←</button>
+                    <div class="text-sm font-bold text-slate-900">${y} 年 ${m + 1} 月</div>
+                    <button onclick="changeReportMonth(1)" class="px-2.5 py-1 rounded-lg bg-slate-100 text-xs font-bold">→</button>
+                </div>
+                <div class="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-slate-400"><div>日</div><div>一</div><div>二</div><div>三</div><div>四</div><div>五</div><div>六</div></div>
+                <div class="grid grid-cols-7 gap-1">${cells}</div>
+                <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600 flex items-center justify-between">
+                    <span>連續打卡天數</span><strong class="text-slate-900 text-sm">${state.streak?.count || 0} 天</strong>
+                </div>`;
+        }
 
-        function toggleParticleGroup(key) { expandedParticles[key] = !expandedParticles[key]; openGrammarLibraryView(); }
+        // ==================== 句型／助詞庫 ====================
         function openGrammarLibraryView() {
-            const fromDecks = getAllWords().filter(w => w.pos === '句型' || w.pos === '助詞');
-            const standalone = (state.grammarNotes || []).map(w => ({ ...w, deckId: '__STANDALONE__', deckName: '獨立筆記' }));
-            const allGrammar = [...standalone, ...fromDecks];
-            const particles = allGrammar.filter(w => w.pos === '助詞');
-            const patterns = allGrammar.filter(w => w.pos === '句型');
-            const container = document.getElementById('grammar-library-list');
-            if (!allGrammar.length) {
-                container.innerHTML = `<div class="text-center py-12 bg-white rounded-3xl border border-dashed border-slate-300 text-slate-400 text-xs">尚未建立句型或助詞筆記，點擊右上角按鈕新增吧！</div>`;
-                showView('grammar');
+            showView('grammar');
+            const items = [
+                ...(state.grammarNotes || []).map(w => ({ ...w, _deckId: '__STANDALONE__' })),
+                ...getAllWords().filter(w => w.pos === '句型' || w.pos === '助詞').map(w => ({ ...w, _deckId: w.deckId }))
+            ];
+            const listEl = document.getElementById('grammar-library-list');
+            if (!items.length) {
+                listEl.innerHTML = `<div class="bg-white rounded-3xl p-8 border border-dashed border-slate-300 text-center text-xs text-slate-500">還沒有句型或助詞筆記，點擊右上角新增吧！</div>`;
                 return;
             }
-            const particleGroups = {};
-            particles.forEach(p => { const key = (p.jp || '').trim(); if (!particleGroups[key]) particleGroups[key] = []; particleGroups[key].push(p); });
-            let html = '';
-            const groupKeys = Object.keys(particleGroups);
-            if (groupKeys.length) {
-                html += `<div class="text-xs font-bold text-slate-500 px-1 pt-1">助詞群組（${groupKeys.length} 個助詞・共 ${particles.length} 種用法）</div>`;
-                html += groupKeys.map(key => {
-                    const list = particleGroups[key];
-                    const isOpen = !!expandedParticles[key] || list.length === 1;
-                    return `<div class="bg-white rounded-2xl border border-sky-200/80 shadow-sm overflow-hidden">
-                        <button onclick="toggleParticleGroup('${escapeHtml(key).replace(/'/g, "\\'")}')" class="w-full px-4 py-3.5 flex items-center justify-between gap-2 hover:bg-sky-50/50 transition text-left">
-                            <div class="flex items-center gap-2.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200/70">助詞</span><span class="text-lg font-bold text-slate-900 font-jp">${escapeHtml(key)}</span><span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">${list.length} 種用法</span></div>
-                            <span class="text-slate-400">${isOpen ? '▲' : '▼'}</span>
-                        </button>
-                        ${isOpen ? `<div class="px-4 pb-4 space-y-2.5 border-t border-slate-100 pt-3">${list.map((w, idx) => `<div class="p-3 rounded-xl bg-slate-50/80 border border-slate-200/60 space-y-1.5">
-                            <div class="flex items-center justify-between"><span class="text-[10px] text-slate-400">#${idx + 1} ${escapeHtml(w.deckName)}</span><div class="flex gap-1"><button onclick="openWordModal('${w.id}', '助詞', '${w.deckId}')" class="text-xs text-slate-400 hover:text-slate-700">✏️</button><button onclick="deleteWord('${w.id}', '${w.deckId}')" class="text-xs text-slate-400 hover:text-rose-600">🗑️</button></div></div>
-                            <div class="text-xs font-medium text-slate-800">${escapeHtml(w.meaning)}</div>
-                            ${w.example ? `<div class="text-[11px] text-slate-600 font-jp">${escapeHtml(w.example)}</div>` : ''}
-                        </div>`).join('')}</div>` : ''}
-                    </div>`;
-                }).join('');
-            }
-            if (patterns.length) {
-                html += `<div class="text-xs font-bold text-slate-500 px-1 pt-3">句型筆記（${patterns.length} 條）</div>`;
-                html += patterns.map(w => `<div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm space-y-1.5">
-                    <div class="flex items-center justify-between gap-2"><span class="text-base font-bold text-slate-900 font-jp">${escapeHtml(w.formula || w.jp)}</span><div class="flex gap-1"><button onclick="openWordModal('${w.id}', '句型', '${w.deckId}')" class="text-xs text-slate-400 hover:text-slate-700">✏️</button><button onclick="deleteWord('${w.id}', '${w.deckId}')" class="text-xs text-slate-400 hover:text-rose-600">🗑️</button></div></div>
-                    <div class="text-sm text-slate-700 font-medium">${escapeHtml(w.meaning)}</div>
-                    ${Array.isArray(w.examples) && w.examples.length ? `<div class="space-y-1 pt-1">${w.examples.map(ex => `<div class="text-xs text-slate-600 font-jp">・${escapeHtml(ex)}</div>`).join('')}</div>` : ''}
+            listEl.innerHTML = items.map(w => `
+                <div class="bg-white rounded-2xl p-4 border border-slate-200/80 space-y-1.5">
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${posBadgeClass(w.pos)}">${escapeHtml(w.pos)}</span>
+                            <span class="font-bold font-jp text-slate-900 ml-1.5">${escapeHtml(w.pos === '句型' ? (w.formula || w.jp) : w.jp)}</span>
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button onclick="openWordModal('${w.id}')" class="p-1 text-slate-400 hover:text-slate-700">✎</button>
+                            <button onclick="deleteWord('${w.id}', '${w._deckId}')" class="p-1 text-slate-400 hover:text-rose-600">🗑</button>
+                        </div>
+                    </div>
+                    <div class="text-xs text-slate-700">${escapeHtml(w.meaning)}</div>
+                    ${w.example ? `<div class="text-xs text-slate-500 font-jp">${escapeHtml(w.example)}</div>` : ''}
                 </div>`).join('');
-            }
-            container.innerHTML = html;
-            showView('grammar');
         }
-        function openNewGrammarFromLibrary(posType = '句型') { openWordModal(null, posType, '__STANDALONE__'); }
+        function openNewGrammarFromLibrary(pos) { openWordModal(null, pos, '__STANDALONE__'); }
+        function toggleParticleGroup(key) { expandedParticles[key] = !expandedParticles[key]; openGrammarLibraryView(); }
 
+        // ==================== 公用單字庫 ====================
         function attachPublicLibraryListener() {
             if (!fbDb || unsubscribePublic) return;
-            try {
-                unsubscribePublic = onSnapshot(collection(fbDb, 'public_decks'), (snap) => {
-                    cloudPublicDecks = [];
-                    snap.forEach(docSnap => { const data = docSnap.data(); if (data && data.name && Array.isArray(data.words)) cloudPublicDecks.push({ id: docSnap.id, ...data, isCloud: true }); });
-                    if (!document.getElementById('view-public').classList.contains('hidden')) renderPublicLibrary();
-                }, () => {});
-            } catch (e) {}
+            unsubscribePublic = onSnapshot(collection(fbDb, 'public_decks'), (snap) => {
+                cloudPublicDecks = snap.docs.map(d => ({ id: d.id, ...d.data(), isCloud: true }));
+                if (!document.getElementById('view-public').classList.contains('hidden')) renderPublicLibrary();
+            }, () => {});
         }
-        function getCombinedPublicDecks() { return [...BUILTIN_PUBLIC_DECKS, ...cloudPublicDecks]; }
-        function getAllPublicLevels() {
-            const set = new Set(['N5', 'N4', 'N3', 'N2', 'N1', '生活會話']);
-            getCombinedPublicDecks().forEach(d => { if (d.level) set.add(String(d.level).trim()); });
-            return Array.from(set);
-        }
-        function openPublicLibraryView() { attachPublicLibraryListener(); renderPublicLibrary(); showView('public'); }
-        function setPublicLevelFilter(level) { publicLevelFilter = level; renderPublicLibrary(); }
+        function getAllPublicDecks() { return [...BUILTIN_PUBLIC_DECKS, ...cloudPublicDecks]; }
+        function openPublicLibraryView() { showView('public'); renderPublicLibrary(); }
+        function setPublicLevelFilter(lv) { publicLevelFilter = lv; renderPublicLibrary(); }
         function renderPublicLibrary() {
-            const allDecks = getCombinedPublicDecks();
-            const levels = getAllPublicLevels();
-            document.getElementById('public-level-filters').innerHTML = `<button onclick="setPublicLevelFilter('ALL')" class="px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap ${publicLevelFilter === 'ALL' ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-600'}">全部</button>` + levels.map(lv => `<button onclick="setPublicLevelFilter('${escapeHtml(lv)}')" class="px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap ${publicLevelFilter === lv ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-600'}">${escapeHtml(lv)}</button>`).join('');
-            const filtered = allDecks.filter(d => publicLevelFilter === 'ALL' || d.level === publicLevelFilter);
-            document.getElementById('public-library-list').innerHTML = filtered.map(d => `<div onclick="openPublicDeckPreview('${d.id}')" class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm hover:shadow-md transition cursor-pointer flex flex-col justify-between gap-4">
-                <div><span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold">${escapeHtml(d.level || 'N5')}</span><h3 class="font-bold text-slate-900 mt-1.5">${escapeHtml(d.name)}</h3><p class="text-xs text-slate-500 mt-0.5">${escapeHtml(d.description || '')}</p></div>
-                <div class="flex items-center justify-between pt-2 border-t border-slate-100"><span class="text-xs text-slate-500">${d.words.length} 字</span><button onclick="event.stopPropagation(); importPublicDeck('${d.id}')" class="px-3.5 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold">＋ 加入</button></div>
-            </div>`).join('');
+            const all = getAllPublicDecks();
+            const levels = ['ALL', ...new Set(all.map(d => d.level || '其他'))];
+            document.getElementById('public-level-filters').innerHTML = levels.map(lv =>
+                `<button onclick="setPublicLevelFilter('${escapeHtml(lv)}')" class="px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap ${publicLevelFilter === lv ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-600'}">${lv === 'ALL' ? '全部' : escapeHtml(lv)}</button>`
+            ).join('');
+            const filtered = publicLevelFilter === 'ALL' ? all : all.filter(d => (d.level || '其他') === publicLevelFilter);
+            document.getElementById('public-library-list').innerHTML = filtered.map(d => `
+                <div onclick="openPublicDeckPreview('${d.id}')" class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm hover:border-slate-300 cursor-pointer space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold">${escapeHtml(d.level || '其他')}</span>
+                        <span class="text-[11px] text-slate-400">${(d.words || []).length} 字</span>
+                    </div>
+                    <div class="font-bold text-slate-900">${escapeHtml(d.name)}</div>
+                    <div class="text-xs text-slate-500 line-clamp-2">${escapeHtml(d.description || '')}</div>
+                </div>`).join('');
         }
-        function openPublicDeckPreview(pubId) {
-            const pub = getCombinedPublicDecks().find(x => x.id === pubId);
-            if (!pub) return;
-            document.getElementById('pub-preview-level').textContent = pub.level || 'N5';
-            document.getElementById('pub-preview-author').textContent = pub.author || '社群分享';
-            document.getElementById('pub-preview-title').textContent = pub.name;
-            document.getElementById('pub-preview-desc').textContent = `${pub.description || ''}（共 ${pub.words.length} 個單字）`;
-            document.getElementById('pub-preview-words').innerHTML = pub.words.map((w, idx) => `<div class="p-3 rounded-2xl bg-slate-50 border border-slate-200/70 flex items-center justify-between"><div class="min-w-0"><div class="font-bold text-slate-900 font-jp">#${idx + 1} ${escapeHtml(w.jp)} <span class="text-xs font-normal text-slate-500">${escapeHtml(w.kana || '')}</span></div><div class="text-xs text-slate-700">${escapeHtml(w.meaning)}</div></div><button onclick="speakJp('${escapeHtml(w.kana || w.jp).replace(/'/g, "\\'")}')" title="發音" class="p-1.5 rounded-full bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 transition inline-flex items-center justify-center"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg></button></div>`).join('');
-            document.getElementById('pub-preview-import-btn').onclick = () => { importPublicDeck(pub.id); closeModal('modal-public-preview'); };
+        function openPublicDeckPreview(deckId) {
+            const d = getAllPublicDecks().find(x => x.id === deckId);
+            if (!d) return;
+            document.getElementById('pub-preview-level').textContent = d.level || '其他';
+            document.getElementById('pub-preview-author').textContent = d.author ? `by ${d.author}` : '';
+            document.getElementById('pub-preview-title').textContent = d.name;
+            document.getElementById('pub-preview-desc').textContent = d.description || '';
+            document.getElementById('pub-preview-words').innerHTML = (d.words || []).slice(0, 60).map(w => `
+                <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2 text-xs">
+                    <div><span class="font-bold font-jp text-slate-900">${escapeHtml(w.jp)}</span> <span class="text-slate-500 font-jp">${escapeHtml(w.kana || '')}</span></div>
+                    <span class="text-slate-700">${escapeHtml(w.meaning)}</span>
+                </div>`).join('');
+            document.getElementById('pub-preview-import-btn').onclick = () => importPublicDeck(deckId);
             openModal('modal-public-preview');
         }
-        function importPublicDeck(pubId) {
-            const pub = getCombinedPublicDecks().find(x => x.id === pubId);
-            if (!pub) return;
-            const newDeck = { id: uid(), name: pub.name, description: pub.description || '', words: pub.words.map(w => ({ ...w, id: uid(), starred: false, level: 'new' })) };
+        function importPublicDeck(deckId) {
+            const d = getAllPublicDecks().find(x => x.id === deckId);
+            if (!d) return;
+            const newDeck = { id: uid(), name: d.name, description: d.description || '', words: (d.words || []).map(w => ({ ...w, id: uid(), starred: false, level: 'new' })) };
             state.decks.unshift(newDeck);
             persistState();
-            renderHome();
-            showToast(`已加入「${pub.name}」`);
+            closeModal('modal-public-preview');
             openDeck(newDeck.id);
+            showToast(`已加入「${d.name}」`);
         }
-        function openSharePublicModal(deckId = currentDeckId) {
-            const d = state.decks.find(x => x.id === deckId);
-            if (!d || !d.words?.length) return showToast('請先選擇有單字的單字本');
+        function openSharePublicModal() {
+            const d = state.decks.find(x => x.id === currentDeckId);
+            if (!d) return showToast('請先開啟一本單字本');
             document.getElementById('share-public-deck-id').value = d.id;
-            document.getElementById('share-public-deck-name').textContent = `${d.name}（${d.words.length} 個單字）`;
-            document.getElementById('share-public-level').innerHTML = getAllPublicLevels().map(lv => `<option value="${escapeHtml(lv)}">${escapeHtml(lv)}</option>`).join('');
+            document.getElementById('share-public-deck-name').textContent = d.name;
+            const levels = [...new Set(getAllPublicDecks().map(x => x.level || 'N5'))];
+            document.getElementById('share-public-level').innerHTML = levels.map(lv => `<option value="${escapeHtml(lv)}">${escapeHtml(lv)}</option>`).join('');
+            document.getElementById('share-public-custom-level').value = '';
             openModal('modal-share-public');
         }
         async function confirmShareDeckToPublic() {
+            if (!fbDb || !currentUser || currentUser.isAnonymous) return showToast('請先登入 Google 帳號');
             const deckId = document.getElementById('share-public-deck-id').value;
-            const level = document.getElementById('share-public-custom-level').value.trim() || document.getElementById('share-public-level').value || '生活會話';
             const d = state.decks.find(x => x.id === deckId);
-            if (!d || !fbDb || !currentUser || currentUser.isAnonymous) return showToast('請先登入 Google 帳號');
-            try {
-                await addDoc(collection(fbDb, 'public_decks'), { name: d.name, description: d.description || '', level, author: currentUser.displayName || '學習者', authorUid: currentUser.uid, words: d.words, createdAt: Date.now() });
-                closeModal('modal-share-public');
-                showToast('已公開分享！');
-                openPublicLibraryView();
-            } catch (e) { showToast('分享失敗'); }
+            if (!d) return;
+            const customLv = document.getElementById('share-public-custom-level').value.trim();
+            const level = customLv || document.getElementById('share-public-level').value || 'N5';
+            await addDoc(collection(fbDb, 'public_decks'), {
+                name: d.name, description: d.description || '', level,
+                author: currentUser.displayName || '使用者', authorUid: currentUser.uid,
+                words: (d.words || []).map(w => ({ jp: w.jp, kana: w.kana || '', masu: w.masu || '', pos: w.pos || '', meaning: w.meaning, example: w.example || '' })),
+                createdAt: Date.now()
+            });
+            closeModal('modal-share-public');
+            showToast('已分享至公用單字庫！');
         }
 
-        function getOrCreateFriendCode(userUid) {
-            if (!userUid) return '';
-            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-            let hash = 0;
-            for (let i = 0; i < userUid.length; i++) { hash = ((hash << 5) - hash) + userUid.charCodeAt(i); hash |= 0; }
-            hash = Math.abs(hash);
-            let code = '';
-            for (let i = 0; i < 6; i++) { code += chars[(hash + i * 7) % chars.length]; hash = Math.floor(hash / 3) + userUid.charCodeAt(i % userUid.length) * 13; }
-            return code;
+        // ==================== 測驗設定與啟動 ====================
+        function getQuizDisplayJp(w, hideKanji) {
+            return (hideKanji && w.kana) ? w.kana : w.jp;
         }
-        function getWeekKey(d = new Date()) {
-            const dt = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-            const day = dt.getDay() || 7;
-            dt.setDate(dt.getDate() - day + 1);
-            return dt.toISOString().slice(0, 10);
+        function openQuizSetupModal() {
+            const sel = document.getElementById('quiz-deck-select');
+            sel.innerHTML = `<option value="ALL">全部單字本</option>` + (state.decks || []).map(d => `<option value="${d.id}">${escapeHtml(d.name)} (${(d.words || []).length})</option>`).join('');
+            if (currentDeckId && state.decks.some(d => d.id === currentDeckId)) sel.value = currentDeckId;
+            updateQuizOptionsVisibility();
+            openModal('modal-quiz-setup');
         }
-        function ensureWeeklyChallenge() {
-            const wk = getWeekKey();
-            if (!state.weeklyChallenge || state.weeklyChallenge.weekKey !== wk) state.weeklyChallenge = { weekKey: wk, score: 0 };
-            return state.weeklyChallenge;
+        function updateQuizOptionsVisibility() {
+            const mode = document.querySelector('input[name="quiz-mode"]:checked')?.value || 'choice';
+            document.getElementById('quiz-extra-options')?.classList.toggle('hidden', mode !== 'choice' && mode !== 'flashcard');
         }
-        function syncMyFriendProfile() {
-            if (!fbDb || !currentUser || currentUser.isAnonymous) return;
-            if (!myFriendCode) myFriendCode = getOrCreateFriendCode(currentUser.uid);
-            const wk = ensureWeeklyChallenge();
-            setDoc(doc(fbDb, 'friend_profiles', currentUser.uid), { uid: currentUser.uid, code: myFriendCode, name: currentUser.displayName || '學習者', photoURL: currentUser.photoURL || '', streak: state.streak?.count || 0, lastCheckIn: state.streak?.lastDate || '', weeklyScore: wk.score || 0, weeklyWeekKey: wk.weekKey, updatedAt: Date.now() }, { merge: true }).catch(() => {});
+        function startCustomQuiz() {
+            const deckId = document.getElementById('quiz-deck-select').value;
+            const mode = document.querySelector('input[name="quiz-mode"]:checked')?.value || 'choice';
+            const direction = document.querySelector('input[name="quiz-direction"]:checked')?.value || 'jp2zh';
+            const hideKanji = !!document.getElementById('quiz-hide-kanji')?.checked;
+            const count = parseInt(document.getElementById('quiz-count-select').value || '10', 10);
+            let pool = deckId === 'ALL' ? getAllWords() : (state.decks.find(d => d.id === deckId)?.words || []);
+            pool = pool.filter(w => w.pos !== '句型' && w.pos !== '助詞');
+            if (mode === 'kana') pool = pool.filter(w => /[\u4e00-\u9faf]/.test(w.jp || '') && w.kana);
+            if (!pool.length) return showToast('這個範圍內沒有適合的單字');
+            const items = [...pool].sort(() => Math.random() - 0.5).slice(0, count);
+            quizState = { mode, direction, hideKanji, items, index: 0, score: 0, answered: false, deckId, wrongItems: [], isGiftChallenge: false, giftId: null };
+            closeModal('modal-quiz-setup');
+            showView('quiz');
+            renderQuizQuestion();
         }
-        function initFriendsForUser(user) {
-            if (!fbDb || !user || user.isAnonymous) return;
-            myFriendCode = getOrCreateFriendCode(user.uid);
-            const codeEl = document.getElementById('my-friend-code');
-            if (codeEl) codeEl.textContent = myFriendCode;
-            syncMyFriendProfile();
-            if (unsubscribeFriends) unsubscribeFriends();
-            unsubscribeFriends = onSnapshot(collection(fbDb, 'friend_profiles'), (snap) => { friendsProfiles = []; snap.forEach(s => { const data = s.data(); if (data?.code) friendsProfiles.push(data); }); if (!document.getElementById('view-friends').classList.contains('hidden')) renderFriendsView(); }, () => {});
-            if (unsubscribeFriendLinks) unsubscribeFriendLinks();
-            unsubscribeFriendLinks = onSnapshot(collection(fbDb, 'friend_links'), (snap) => {
-                cloudFriendLinks = []; pendingIncomingRequests = []; pendingOutgoingRequests = []; const acceptedSet = new Set();
-                snap.forEach(s => {
-                    const d = s.data(); if (!d || !Array.isArray(d.codes) || !d.codes.includes(myFriendCode)) return;
-                    const otherCode = d.codes.find(c => c !== myFriendCode); if (!otherCode) return;
-                    if ((d.status || 'accepted') === 'accepted') acceptedSet.add(otherCode);
-                    else if (d.toCode === myFriendCode) pendingIncomingRequests.push({ id: s.id, ...d, otherCode });
-                    else if (d.fromCode === myFriendCode) pendingOutgoingRequests.push({ id: s.id, ...d, otherCode });
-                    cloudFriendLinks.push({ id: s.id, ...d });
-                });
-                state.friendCodes = Array.from(acceptedSet);
-                updateNudgeBadge();
-                if (!document.getElementById('view-friends').classList.contains('hidden')) renderFriendsView();
-            }, () => {});
-            if (unsubscribeNudges) unsubscribeNudges();
-            unsubscribeNudges = onSnapshot(collection(fbDb, 'nudges'), (snap) => {
-                const list = []; snap.forEach(s => { const data = s.data(); if (data?.toUid === user.uid) list.push({ id: s.id, ...data }); });
-                list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-                if (hasLoadedNudgesOnce && list.length > receivedNudges.length) {
-                    const latest = list[0];
-                    showLocalSystemNotification(`👋 ${latest.fromName || '好友'} 戳了你一下`, latest.message || '快來背單字打卡囉！', 'nudge');
-                }
-                hasLoadedNudgesOnce = true;
-                receivedNudges = list; updateNudgeBadge();
-                if (!document.getElementById('view-friends').classList.contains('hidden')) renderFriendsView();
-            }, () => {});
-            if (unsubscribeGifts) unsubscribeGifts();
-            unsubscribeGifts = onSnapshot(collection(fbDb, 'word_gifts'), (snap) => {
-                const list = []; snap.forEach(s => { const data = s.data(); if (data?.toUid === user.uid) list.push({ id: s.id, ...data }); });
-                list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-                if (hasLoadedGiftsOnce && list.length > receivedGifts.length) {
-                    const latest = list[0];
-                    const cnt = Array.isArray(latest.words) ? latest.words.length : 0;
-                    showLocalSystemNotification(`🎁 ${latest.fromName || '好友'} 送你 ${cnt} 個單字挑戰`, latest.message || '點擊開始挑戰拿積分！', 'gift');
-                }
-                hasLoadedGiftsOnce = true;
-                receivedGifts = list; updateNudgeBadge();
-                if (!document.getElementById('view-friends').classList.contains('hidden')) renderFriendsView();
-            }, () => {});
+        async function startParticleQuizDirect() {
+            const key = requireGeminiKey(); if (!key) return;
+            showToast('✨ AI 正在產生助詞填空題...');
+            try {
+                const data = await callGeminiJson(`請出 5 題日文 N5-N4 助詞填空選擇題，只回傳 JSON 陣列：[{"sentence":"私（　）学生です。","translation":"我是學生。","options":["は","を","に","で"],"answer":"は","explanation":"は 用來提示主題。"}]`, key);
+                if (!Array.isArray(data) || !data.length) throw new Error('題目格式錯誤');
+                quizState = { mode: 'particle', direction: 'jp2zh', hideKanji: false, items: data, index: 0, score: 0, answered: false, deckId: null, wrongItems: [], isGiftChallenge: false, giftId: null };
+                showView('quiz');
+                renderQuizQuestion();
+            } catch (e) { showToast('出題失敗：' + e.message); }
+        }
+
+        // ==================== 好友共學與 PWA 通知 ====================
+        function registerServiceWorker() {
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.register('./sw.js').catch(() => {});
+            }
+        }
+        function updateNotifyButtonUI() {
+            const el = document.getElementById('notify-perm-text');
+            if (!el) return;
+            if (!('Notification' in window)) { el.textContent = '不支援通知'; return; }
+            el.textContent = Notification.permission === 'granted' ? '通知已開啟' : '開啟通知';
+        }
+        function toggleNotificationPermission() {
+            if (isIosDevice() && !isStandalonePwa()) { openModal('modal-ios-notify-tip'); return; }
+            requestNotificationPermission();
+        }
+        async function requestNotificationPermission() {
+            if (!('Notification' in window)) return showToast('目前瀏覽器不支援通知');
+            const perm = await Notification.requestPermission();
+            updateNotifyButtonUI();
+            showToast(perm === 'granted' ? '已開啟提醒通知！' : '未允許通知權限');
         }
         function updateNudgeBadge() {
             const badge = document.getElementById('friends-nudge-badge');
             if (!badge) return;
-            const total = receivedNudges.length + receivedGifts.length + pendingIncomingRequests.length;
-            badge.textContent = total;
-            badge.classList.toggle('hidden', total === 0);
+            const cnt = (receivedNudges?.length || 0) + (receivedGifts?.length || 0) + (pendingIncomingRequests?.length || 0);
+            badge.textContent = cnt;
+            badge.classList.toggle('hidden', cnt === 0);
         }
+        function genFriendCode() {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            let code = '';
+            for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+            return code;
+        }
+        function syncMyFriendProfile() {
+            if (!fbDb || !currentUser || currentUser.isAnonymous || !myFriendCode) return;
+            const wk = getWeekKey();
+            if (!state.weeklyChallenge || state.weeklyChallenge.weekKey !== wk) state.weeklyChallenge = { weekKey: wk, score: 0 };
+            setDoc(doc(fbDb, 'friend_profiles', currentUser.uid), {
+                uid: currentUser.uid, code: myFriendCode,
+                name: currentUser.displayName || '學習夥伴', photoURL: currentUser.photoURL || '',
+                streak: state.streak?.count || 0, lastCheckIn: state.streak?.lastDate || '',
+                weeklyScore: state.weeklyChallenge.score || 0, weekKey: wk, updatedAt: Date.now()
+            }, { merge: true }).catch(() => {});
+        }
+        function initFriendsForUser(user) {
+            if (!fbDb || !user || user.isAnonymous) return;
+            myFriendCode = localStorage.getItem(`ika_fc_${user.uid}`) || genFriendCode();
+            localStorage.setItem(`ika_fc_${user.uid}`, myFriendCode);
+            const fcEl = document.getElementById('my-friend-code');
+            if (fcEl) fcEl.textContent = myFriendCode;
+            syncMyFriendProfile();
+            unsubscribeFriends = onSnapshot(collection(fbDb, 'friend_profiles'), snap => {
+                friendsProfiles = snap.docs.map(d => d.data());
+                if (!document.getElementById('view-friends').classList.contains('hidden')) renderFriendsView();
+            }, () => {});
+            unsubscribeNudges = onSnapshot(collection(fbDb, 'nudges'), snap => {
+                receivedNudges = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(n => n.toUid === user.uid);
+                updateNudgeBadge();
+                if (!document.getElementById('view-friends').classList.contains('hidden')) renderFriendsView();
+            }, () => {});
+            unsubscribeGifts = onSnapshot(collection(fbDb, 'word_gifts'), snap => {
+                receivedGifts = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(g => g.toUid === user.uid);
+                updateNudgeBadge();
+                if (!document.getElementById('view-friends').classList.contains('hidden')) renderFriendsView();
+            }, () => {});
+            unsubscribeFriendLinks = onSnapshot(collection(fbDb, 'friend_links'), snap => {
+                cloudFriendLinks = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                pendingIncomingRequests = cloudFriendLinks.filter(l => l.toUid === user.uid && l.status === 'pending');
+                pendingOutgoingRequests = cloudFriendLinks.filter(l => l.fromUid === user.uid && l.status === 'pending');
+                updateNudgeBadge();
+                if (!document.getElementById('view-friends').classList.contains('hidden')) renderFriendsView();
+            }, () => {});
+        }
+        function openFriendsView() {
+            showView('friends');
+            const loggedIn = currentUser && !currentUser.isAnonymous;
+            document.getElementById('friends-login-prompt').classList.toggle('hidden', loggedIn);
+            document.getElementById('friends-main-content').classList.toggle('hidden', !loggedIn);
+            if (loggedIn) renderFriendsView();
+        }
+        function renderFriendsView() {
+            if (!currentUser) return;
+            const myUid = currentUser.uid;
+            document.getElementById('leaderboard-week-label').textContent = getWeekKey();
+            const acceptedLinks = cloudFriendLinks.filter(l => l.status === 'accepted' && (l.fromUid === myUid || l.toUid === myUid));
+            const friendUids = new Set(acceptedLinks.map(l => l.fromUid === myUid ? l.toUid : l.fromUid));
+            const myFriends = friendsProfiles.filter(p => friendUids.has(p.uid));
 
-        // ==================== 通知開關（支援開啟/關閉切換 & iOS 引導） ====================
-        let swRegistration = null;
-        async function registerServiceWorker() {
-            if (!('serviceWorker' in navigator)) return;
-            try {
-                swRegistration = await navigator.serviceWorker.register('./sw.js');
-            } catch (e) {
-                // 在本機預覽或未部署 sw.js 時忽略錯誤
-            }
-        }
-        async function showLocalSystemNotification(title, body, tag = 'ika-vocab') {
-            if (!('Notification' in window) || Notification.permission !== 'granted' || !isNotificationPrefEnabled()) return;
-            try {
-                const reg = swRegistration || (navigator.serviceWorker ? await navigator.serviceWorker.ready : null);
-                if (reg && typeof reg.showNotification === 'function') {
-                    await reg.showNotification(title, { body, tag, renotify: true, data: './index_v2_2.html' });
-                    return;
-                }
-            } catch (e) {}
-            try {
-                new Notification(title, { body, tag });
-            } catch (e) {}
-        }
-        function isNotificationPrefEnabled() {
-            return localStorage.getItem('ika_notify_enabled') === 'true';
-        }
-        function isIosDevice() {
-            return /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
-                (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-        }
-        function isStandalonePwa() {
-            return window.navigator.standalone === true ||
-                window.matchMedia('(display-mode: standalone)').matches;
-        }
-        function updateNotifyButtonUI() {
-            const btn = document.getElementById('btn-notify-perm');
-            const textEl = document.getElementById('notify-perm-text');
-            if (!btn || !textEl) return;
+            const flEl = document.getElementById('friends-list');
+            flEl.innerHTML = myFriends.length ? myFriends.map(f => {
+                const checked = f.lastCheckIn === todayStr();
+                return `
+                    <div class="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-sm space-y-3">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="font-bold text-sm text-slate-900">${escapeHtml(f.name || '好友')}</div>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${checked ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}">${checked ? '今日已打卡' : '尚未打卡'}</span>
+                        </div>
+                        <div class="text-xs text-slate-500">連勝 ${f.streak || 0} 天・本週 ${f.weeklyScore || 0} 分</div>
+                        <div class="flex items-center gap-2">
+                            <button onclick="openNudgeModal('${f.uid}', '${f.code || ''}', '${escapeHtml(f.name || '好友')}')" class="flex-1 py-1.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold">👋 戳一下</button>
+                            <button onclick="openSendWordsModal('${f.uid}', '${f.code || ''}', '${escapeHtml(f.name || '好友')}')" class="flex-1 py-1.5 rounded-xl bg-violet-50 text-violet-700 text-xs font-bold">🎁 送單字</button>
+                        </div>
+                    </div>`;
+            }).join('') : `<div class="col-span-full text-center text-xs text-slate-400 py-6">尚未加入好友，快輸入代碼邀請朋友吧！</div>`;
 
-            const supported = ('Notification' in window);
-            const enabled = supported && Notification.permission === 'granted' && isNotificationPrefEnabled();
+            const reqBox = document.getElementById('friends-requests-box');
+            reqBox.classList.toggle('hidden', !pendingIncomingRequests.length);
+            document.getElementById('friends-requests-list').innerHTML = pendingIncomingRequests.map(r => `
+                <div class="flex items-center justify-between bg-white p-3 rounded-2xl border border-sky-200 text-xs">
+                    <span class="font-bold text-slate-800">${escapeHtml(r.fromName || '好友')} 邀請你</span>
+                    <div class="flex gap-1.5">
+                        <button onclick="acceptFriendRequest('${r.id}')" class="px-3 py-1 rounded-lg bg-sky-600 text-white font-bold">同意</button>
+                        <button onclick="rejectFriendRequest('${r.id}')" class="px-3 py-1 rounded-lg bg-slate-100 text-slate-600 font-bold">略過</button>
+                    </div>
+                </div>`).join('');
 
-            if (enabled) {
-                textEl.textContent = '通知已開啟';
-                btn.className = 'px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 transition shadow-sm shrink-0';
-                btn.title = '點擊關閉通知';
-            } else {
-                textEl.textContent = '開啟通知';
-                btn.className = 'px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition shadow-sm shrink-0';
-                btn.title = '點擊開啟通知';
-            }
+            const nudgeBox = document.getElementById('friends-nudges-box');
+            nudgeBox.classList.toggle('hidden', !receivedNudges.length);
+            document.getElementById('friends-nudges-list').innerHTML = receivedNudges.map(n => `
+                <div class="flex items-center justify-between bg-white p-3 rounded-2xl border border-amber-200 text-xs">
+                    <div><strong class="text-slate-900">${escapeHtml(n.fromName || '好友')}</strong>：${escapeHtml(n.message || '')}</div>
+                    <button onclick="dismissNudge('${n.id}')" class="text-slate-400 hover:text-slate-600 px-1">✕</button>
+                </div>`).join('');
+
+            const giftBox = document.getElementById('friends-gifts-box');
+            giftBox.classList.toggle('hidden', !receivedGifts.length);
+            document.getElementById('friends-gifts-list').innerHTML = receivedGifts.map(g => `
+                <div class="flex items-center justify-between bg-white p-3 rounded-2xl border border-violet-200 text-xs gap-2">
+                    <div class="min-w-0"><strong class="text-slate-900">${escapeHtml(g.fromName || '好友')}</strong> 送了 ${(g.words || []).length} 個單字</div>
+                    <div class="flex gap-1.5 shrink-0">
+                        <button onclick="startGiftChallenge('${g.id}')" class="px-2.5 py-1 rounded-lg bg-violet-600 text-white font-bold">挑戰</button>
+                        <button onclick="importGiftWordsToDeck('${g.id}')" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold">收錄</button>
+                    </div>
+                </div>`).join('');
+
+            const wk = getWeekKey();
+            const board = [
+                { name: currentUser.displayName || '我', score: state.weeklyChallenge?.weekKey === wk ? (state.weeklyChallenge.score || 0) : 0, isMe: true },
+                ...myFriends.map(f => ({ name: f.name || '好友', score: f.weekKey === wk ? (f.weeklyScore || 0) : 0 }))
+            ].sort((a, b) => b.score - a.score);
+            document.getElementById('friends-leaderboard-list').innerHTML = board.map((b, i) => `
+                <div class="flex items-center justify-between p-2.5 rounded-2xl ${b.isMe ? 'bg-slate-900 text-white' : 'bg-slate-50 text-slate-800'} text-xs font-bold">
+                    <span>#${i + 1} ${escapeHtml(b.name)}</span><span>${b.score} 分</span>
+                </div>`).join('');
         }
-        async function toggleNotificationPermission() {
-            // 1. iOS 一般瀏覽器分頁不支援通知 → 顯示友善引導
-            if (isIosDevice() && !isStandalonePwa() && !('Notification' in window)) {
-                openModal('modal-ios-notify-tip');
-                return;
-            }
-            if (!('Notification' in window)) {
-                showToast('目前瀏覽器不支援通知功能');
-                return;
-            }
-
-            // 2. 如果目前已開啟 → 切換為關閉（應用內停用）
-            if (Notification.permission === 'granted' && isNotificationPrefEnabled()) {
-                localStorage.setItem('ika_notify_enabled', 'false');
-                updateNotifyButtonUI();
-                showToast('已關閉通知提醒');
-                return;
-            }
-
-            // 3. 尚未關閉但瀏覽器已經授權 → 直接重新啟用
-            if (Notification.permission === 'granted') {
-                localStorage.setItem('ika_notify_enabled', 'true');
-                updateNotifyButtonUI();
-                showToast('已開啟通知提醒！');
-                return;
-            }
-
-            // 4. 曾經被使用者拒絕
-            if (Notification.permission === 'denied') {
-                showToast('瀏覽器已封鎖通知，請至裝置/網站設定中重新允許', 4000);
-                return;
-            }
-
-            // 5. 請求系統授權
-            try {
-                const perm = await Notification.requestPermission();
-                if (perm === 'granted') {
-                    localStorage.setItem('ika_notify_enabled', 'true');
-                    showToast('已開啟通知提醒！');
-                } else {
-                    localStorage.setItem('ika_notify_enabled', 'false');
-                    showToast('尚未允許通知');
-                }
-            } catch (e) {
-                if (isIosDevice()) openModal('modal-ios-notify-tip');
-                else showToast('無法開啟通知');
-            }
-            updateNotifyButtonUI();
+        function copyMyFriendCode() {
+            if (!myFriendCode) return;
+            navigator.clipboard?.writeText(myFriendCode).then(() => showToast('已複製好友代碼！')).catch(() => showToast(myFriendCode));
         }
-        async function requestNotificationPermission() {
-            return toggleNotificationPermission();
-        }
-
-        function openFriendsView() { renderFriendsView(); updateNotifyButtonUI(); showView('friends'); }
-        function copyMyFriendCode() { navigator.clipboard?.writeText(myFriendCode).then(() => showToast(`已複製代碼：${myFriendCode}`)); }
         async function addFriendByCode() {
+            if (!fbDb || !currentUser || currentUser.isAnonymous) return showToast('請先登入');
             const code = document.getElementById('input-add-friend-code').value.trim().toUpperCase();
             if (!code || code === myFriendCode) return showToast('請輸入有效的好友代碼');
-            const target = friendsProfiles.find(p => p.code === code);
-            if (!target) return showToast('找不到這組代碼');
-            const pairKey = [myFriendCode, code].sort().join('_');
-            await setDoc(doc(fbDb, 'friend_links', pairKey), { codes: [myFriendCode, code].sort(), fromCode: myFriendCode, fromUid: currentUser.uid, fromName: currentUser.displayName || '學習者', toCode: code, toUid: target.uid, status: 'pending', createdAt: Date.now() });
+            const target = friendsProfiles.find(p => (p.code || '').toUpperCase() === code);
+            if (!target) return showToast('找不到此代碼的好友');
+            await addDoc(collection(fbDb, 'friend_links'), { fromUid: currentUser.uid, fromName: currentUser.displayName || '好友', toUid: target.uid, status: 'pending', createdAt: Date.now() });
             document.getElementById('input-add-friend-code').value = '';
             showToast('已送出好友邀請！');
         }
-        async function acceptFriendRequest(linkId) { await setDoc(doc(fbDb, 'friend_links', linkId), { status: 'accepted', acceptedAt: Date.now() }, { merge: true }); showToast('已同意！'); }
-        async function rejectFriendRequest(linkId) { await deleteDoc(doc(fbDb, 'friend_links', linkId)); showToast('已取消／拒絕邀請'); }
-        async function removeFriend(code) { await deleteDoc(doc(fbDb, 'friend_links', [myFriendCode, code].sort().join('_'))); showToast('已移除好友'); }
-        function openNudgeModal(toUid, toName, toCode) { document.getElementById('nudge-target-uid').value = toUid; document.getElementById('nudge-target-name').textContent = toName; openModal('modal-nudge'); }
-        function setNudgePreset(t) { document.getElementById('nudge-custom-message').value = t; }
-        async function confirmSendNudge() {
-            const toUid = document.getElementById('nudge-target-uid').value;
-            const message = document.getElementById('nudge-custom-message').value.trim();
-            if (!message) return;
-            await addDoc(collection(fbDb, 'nudges'), { toUid, fromUid: currentUser.uid, fromName: currentUser.displayName || '好友', message, createdAt: Date.now() });
-            closeModal('modal-nudge'); showToast('已送出提醒！');
+        async function acceptFriendRequest(linkId) { await setDoc(doc(fbDb, 'friend_links', linkId), { status: 'accepted' }, { merge: true }); showToast('已成為好友！'); }
+        async function rejectFriendRequest(linkId) { await deleteDoc(doc(fbDb, 'friend_links', linkId)); }
+        async function removeFriend(linkId) { await deleteDoc(doc(fbDb, 'friend_links', linkId)); }
+        function openNudgeModal(uidStr, code, name) {
+            document.getElementById('nudge-target-uid').value = uidStr;
+            document.getElementById('nudge-target-code').value = code;
+            document.getElementById('nudge-target-name').textContent = name;
+            document.getElementById('nudge-custom-message').value = '今天還沒背單字喔！快點來打卡～';
+            openModal('modal-nudge');
         }
-        async function dismissNudge(id) { await deleteDoc(doc(fbDb, 'nudges', id)); }
-        async function clearAllNudges() { for (const n of receivedNudges) await deleteDoc(doc(fbDb, 'nudges', n.id)); }
-        function openSendWordsModal(toUid, toName, toCode) {
-            if (!currentUser || currentUser.isAnonymous) return showToast('請先登入 Google 帳號');
-            const today = todayStr();
-            if (!state.sentWordsLog || state.sentWordsLog.date !== today) {
-                state.sentWordsLog = { date: today, count: 0 };
-            }
-            const remaining = Math.max(0, 5 - (state.sentWordsLog.count || 0));
-            document.getElementById('send-words-target-uid').value = toUid || '';
-            document.getElementById('send-words-target-code').value = toCode || '';
-            document.getElementById('send-words-target-name').textContent = toName || '好友';
-            document.getElementById('send-words-quota').textContent = remaining;
-            document.getElementById('send-words-message').value = '';
+        function setNudgePreset(msg) { document.getElementById('nudge-custom-message').value = msg; }
+        async function confirmSendNudge() {
+            if (!fbDb || !currentUser) return;
+            const toUid = document.getElementById('nudge-target-uid').value;
+            const message = document.getElementById('nudge-custom-message').value.trim() || '快點來背單字！';
+            await addDoc(collection(fbDb, 'nudges'), { fromUid: currentUser.uid, fromName: currentUser.displayName || '好友', toUid, message, createdAt: Date.now() });
+            closeModal('modal-nudge');
+            showToast('已送出提醒！');
+        }
+        async function dismissNudge(id) { if (fbDb) await deleteDoc(doc(fbDb, 'nudges', id)); }
+        async function clearAllNudges() { if (fbDb) await Promise.all(receivedNudges.map(n => deleteDoc(doc(fbDb, 'nudges', n.id)))); }
+        function openSendWordsModal(toUid, code, name) {
+            document.getElementById('send-words-target-uid').value = toUid;
+            document.getElementById('send-words-target-code').value = code;
+            document.getElementById('send-words-target-name').textContent = name;
             selectedSendWordIds.clear();
-
-            const deckSel = document.getElementById('send-words-deck-filter');
-            deckSel.innerHTML = `<option value="all">全部單字本</option>` +
-                (state.decks || []).map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('');
-            deckSel.value = 'all';
-
+            const sel = document.getElementById('send-words-deck-filter');
+            sel.innerHTML = `<option value="ALL">全部單字本</option>` + (state.decks || []).map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('');
             renderSendWordsPicker();
             openModal('modal-send-words');
         }
-        function getSendWordsRemainingQuota() {
-            const today = todayStr();
-            if (!state.sentWordsLog || state.sentWordsLog.date !== today) return 5;
-            return Math.max(0, 5 - (state.sentWordsLog.count || 0));
+        function renderSendWordsPicker() {
+            const dk = document.getElementById('send-words-deck-filter').value;
+            const words = (dk === 'ALL' ? getAllWords() : (state.decks.find(d => d.id === dk)?.words || [])).filter(w => w.pos !== '句型' && w.pos !== '助詞');
+            document.getElementById('send-words-selected-count').textContent = `已選 ${selectedSendWordIds.size} 字`;
+            document.getElementById('send-words-picker-list').innerHTML = words.slice(0, 60).map(w => `
+                <label class="flex items-center justify-between p-2 rounded-xl bg-slate-50 border border-slate-200 text-xs cursor-pointer">
+                    <div class="flex items-center gap-2"><input type="checkbox" ${selectedSendWordIds.has(w.id) ? 'checked' : ''} onchange="toggleSendWordSelection('${w.id}')"><span class="font-bold font-jp">${escapeHtml(w.jp)}</span></div>
+                    <span class="text-slate-600">${escapeHtml(w.meaning)}</span>
+                </label>`).join('');
         }
-        function toggleSendWordSelection(wordId) {
-            const remaining = getSendWordsRemainingQuota();
-            if (selectedSendWordIds.has(wordId)) {
-                selectedSendWordIds.delete(wordId);
-            } else {
-                if (remaining <= 0) return showToast('今日 5 個單字的贈送額度已用完囉！');
-                if (selectedSendWordIds.size >= remaining) return showToast(`今日最多只能再送 ${remaining} 個單字`);
-                selectedSendWordIds.add(wordId);
-            }
+        function toggleSendWordSelection(id) {
+            if (selectedSendWordIds.has(id)) selectedSendWordIds.delete(id);
+            else if (selectedSendWordIds.size < 5) selectedSendWordIds.add(id);
+            else showToast('一次最多選 5 個單字');
             renderSendWordsPicker();
         }
-        function renderSendWordsPicker() {
-            const filterDeck = document.getElementById('send-words-deck-filter')?.value || 'all';
-            const listEl = document.getElementById('send-words-picker-list');
-            const countEl = document.getElementById('send-words-selected-count');
-            const btn = document.getElementById('btn-confirm-send-words');
-            const remaining = getSendWordsRemainingQuota();
-
-            let pool = getAllWords().filter(w => w.pos !== '句型' && w.pos !== '助詞');
-            if (filterDeck !== 'all') pool = pool.filter(w => w.deckId === filterDeck);
-
-            if (countEl) countEl.textContent = `已選 ${selectedSendWordIds.size} 字`;
-            if (btn) btn.disabled = selectedSendWordIds.size === 0 || remaining <= 0;
-
-            if (!listEl) return;
-            if (!pool.length) {
-                listEl.innerHTML = `<div class="text-center py-6 text-xs text-slate-400">這個單字本目前沒有可送的單字</div>`;
-                return;
-            }
-            listEl.innerHTML = pool.map(w => {
-                const checked = selectedSendWordIds.has(w.id);
-                return `
-                    <label class="flex items-center justify-between gap-2.5 p-2.5 rounded-xl border cursor-pointer transition ${checked ? 'bg-violet-50 border-violet-400' : 'bg-slate-50 border-slate-200/80 hover:bg-slate-100'}">
-                        <div class="flex items-center gap-2.5 min-w-0">
-                            <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleSendWordSelection('${w.id}')" class="w-4 h-4 accent-violet-600 rounded shrink-0">
-                            <div class="min-w-0">
-                                <div class="text-xs font-bold text-slate-900 font-jp truncate">${escapeHtml(w.jp)} ${w.kana ? `<span class="font-normal text-slate-500">(${escapeHtml(w.kana)})</span>` : ''}</div>
-                                <div class="text-[11px] text-slate-600 truncate">${escapeHtml(w.meaning)}</div>
-                            </div>
-                        </div>
-                        <span class="text-[10px] text-slate-400 shrink-0">${escapeHtml(w.deckName || '')}</span>
-                    </label>`;
-            }).join('');
-        }
         async function confirmSendWordsToFriend() {
+            if (!fbDb || !currentUser || !selectedSendWordIds.size) return showToast('請先勾選單字');
             const toUid = document.getElementById('send-words-target-uid').value;
-            const toCode = document.getElementById('send-words-target-code').value;
-            const message = document.getElementById('send-words-message').value.trim();
-            if (!toUid || !fbDb || !currentUser || currentUser.isAnonymous) return showToast('請先登入 Google 帳號');
-
-            const remaining = getSendWordsRemainingQuota();
-            if (remaining <= 0) return showToast('今日額度已用完，明天再來挑戰好友吧！');
-            if (!selectedSendWordIds.size) return showToast('請至少勾選 1 個單字');
-
-            const all = getAllWords();
-            const picked = Array.from(selectedSendWordIds)
-                .map(id => all.find(w => w.id === id))
-                .filter(Boolean)
-                .slice(0, remaining)
-                .map(w => ({
-                    id: w.id,
-                    jp: w.jp || '',
-                    kana: w.kana || '',
-                    pos: w.pos || '',
-                    meaning: w.meaning || '',
-                    example: w.example || ''
-                }));
-
-            if (!picked.length) return showToast('找不到選取的單字');
-            const btn = document.getElementById('btn-confirm-send-words');
-            if (btn) { btn.disabled = true; btn.textContent = '送出中...'; }
-
-            try {
-                await addDoc(collection(fbDb, 'word_gifts'), {
-                    toUid,
-                    toCode: toCode || '',
-                    fromUid: currentUser.uid,
-                    fromCode: myFriendCode || '',
-                    fromName: currentUser.displayName || '好友',
-                    message,
-                    words: picked,
-                    createdAt: Date.now()
-                });
-                const today = todayStr();
-                if (!state.sentWordsLog || state.sentWordsLog.date !== today) {
-                    state.sentWordsLog = { date: today, count: 0 };
-                }
-                state.sentWordsLog.count = (state.sentWordsLog.count || 0) + picked.length;
-                persistState();
-                selectedSendWordIds.clear();
-                closeModal('modal-send-words');
-                showToast(`已送出 ${picked.length} 個單字挑戰！`);
-            } catch (e) {
-                showToast('送出失敗：' + (e.message || '請稍後再試'));
-            } finally {
-                if (btn) { btn.disabled = false; btn.textContent = '送出單字挑戰'; }
-            }
+            const words = [...selectedSendWordIds].map(id => findWordInState(id)?.word).filter(Boolean).map(w => ({ jp: w.jp, kana: w.kana || '', pos: w.pos || '', meaning: w.meaning }));
+            await addDoc(collection(fbDb, 'word_gifts'), { fromUid: currentUser.uid, fromName: currentUser.displayName || '好友', toUid, words, message: document.getElementById('send-words-message').value.trim(), createdAt: Date.now() });
+            closeModal('modal-send-words');
+            showToast(`已送出 ${words.length} 個單字挑戰！`);
         }
         function startGiftChallenge(giftId) {
-            const gift = receivedGifts.find(g => g.id === giftId);
-            if (!gift || !Array.isArray(gift.words) || !gift.words.length) return showToast('這筆挑戰沒有單字');
-            activeGiftChallengeId = giftId;
-            quizState = {
-                mode: 'choice',
-                direction: 'jp2zh',
-                hideKanji: false,
-                items: gift.words.map(w => ({ ...w, id: w.id || uid() })),
-                index: 0,
-                score: 0,
-                answered: false,
-                deckId: null,
-                wrongItems: [],
-                isGiftChallenge: true,
-                giftId
-            };
+            const g = receivedGifts.find(x => x.id === giftId);
+            if (!g || !(g.words || []).length) return;
+            const items = g.words.map((w, i) => ({ ...w, id: `gift_${giftId}_${i}` }));
+            quizState = { mode: 'choice', direction: 'jp2zh', hideKanji: false, items, index: 0, score: 0, answered: false, deckId: null, wrongItems: [], isGiftChallenge: true, giftId };
             showView('quiz');
             renderQuizQuestion();
         }
-        async function dismissGift(giftId) {
-            if (!fbDb || !giftId) return;
-            try {
-                await deleteDoc(doc(fbDb, 'word_gifts', giftId));
-            } catch (e) {}
-        }
+        async function dismissGift(giftId) { if (fbDb && giftId) await deleteDoc(doc(fbDb, 'word_gifts', giftId)).catch(() => {}); }
         function importGiftWordsToDeck(giftId) {
-            const gift = receivedGifts.find(g => g.id === giftId);
-            if (!gift || !Array.isArray(gift.words) || !gift.words.length) return;
-            let targetDeck = state.decks[0];
-            if (!targetDeck) {
-                targetDeck = { id: uid(), name: '好友挑戰單字', description: '從好友挑戰收錄的單字', words: [] };
-                state.decks.unshift(targetDeck);
-            }
-            gift.words.forEach(w => {
-                targetDeck.words.unshift({
-                    id: uid(),
-                    jp: w.jp || '',
-                    kana: w.kana || '',
-                    pos: w.pos || '',
-                    meaning: w.meaning || '',
-                    example: w.example || '',
-                    starred: false,
-                    level: 'new'
-                });
-                recordDailyActivity('added');
-            });
+            const g = receivedGifts.find(x => x.id === giftId);
+            if (!g) return;
+            let d = state.decks[0];
+            if (!d) { d = { id: uid(), name: '好友挑戰收錄', description: '', words: [] }; state.decks.unshift(d); }
+            (g.words || []).forEach(w => d.words.unshift({ ...w, id: uid(), starred: false, level: 'new' }));
             persistState();
-            showToast(`已將 ${gift.words.length} 個單字加入「${targetDeck.name}」`);
+            dismissGift(giftId);
+            showToast(`已收錄至「${d.name}」`);
         }
-        function renderFriendsView() {
-            const loggedIn = !!(currentUser && !currentUser.isAnonymous);
-            document.getElementById('friends-login-prompt').classList.toggle('hidden', loggedIn);
-            document.getElementById('friends-main-content').classList.toggle('hidden', !loggedIn);
-            if (!loggedIn) return;
-            document.getElementById('my-friend-code').textContent = myFriendCode || '------';
-
-            // 1. 渲染收到的好友邀請
-            const reqBox = document.getElementById('friends-requests-box');
-            const reqList = document.getElementById('friends-requests-list');
-            if (reqBox && reqList) {
-                reqBox.classList.toggle('hidden', pendingIncomingRequests.length === 0);
-                reqList.innerHTML = pendingIncomingRequests.map(req => {
-                    const senderProfile = friendsProfiles.find(p => p.code === req.fromCode);
-                    const senderName = req.fromName || senderProfile?.name || '學習者';
-                    return `
-                        <div class="bg-white rounded-2xl p-3.5 border border-sky-200 flex items-center justify-between gap-2">
-                            <div class="min-w-0">
-                                <div class="text-sm font-bold text-slate-900 truncate">${escapeHtml(senderName)}</div>
-                                <div class="text-[11px] text-slate-500 font-mono">代碼：${escapeHtml(req.fromCode || req.otherCode || '')}</div>
-                            </div>
-                            <div class="flex items-center gap-1.5 shrink-0">
-                                <button onclick="acceptFriendRequest('${req.id}')" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition">同意</button>
-                                <button onclick="rejectFriendRequest('${req.id}')" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold transition">拒絕</button>
-                            </div>
-                        </div>`;
-                }).join('');
-            }
-
-            // 2. 渲染我發出的邀請（等待對方同意）
-            const outBox = document.getElementById('friends-outgoing-box');
-            const outList = document.getElementById('friends-outgoing-list');
-            if (outBox && outList) {
-                outBox.classList.toggle('hidden', pendingOutgoingRequests.length === 0);
-                outList.innerHTML = pendingOutgoingRequests.map(req => {
-                    const targetProfile = friendsProfiles.find(p => p.code === req.toCode);
-                    const targetName = targetProfile?.name || req.toCode || req.otherCode || '好友';
-                    return `
-                        <div class="bg-white rounded-2xl p-3 border border-slate-200 flex items-center justify-between gap-2">
-                            <div class="text-xs font-semibold text-slate-700 truncate">${escapeHtml(targetName)} <span class="text-slate-400 font-mono">(${escapeHtml(req.toCode || req.otherCode || '')})</span></div>
-                            <button onclick="rejectFriendRequest('${req.id}')" class="text-[11px] font-bold text-slate-400 hover:text-rose-600 shrink-0">取消邀請</button>
-                        </div>`;
-                }).join('');
-            }
-
-            // 3. 渲染收到的戳一下提醒
-            const nudgeBox = document.getElementById('friends-nudges-box');
-            const nudgeList = document.getElementById('friends-nudges-list');
-            if (nudgeBox && nudgeList) {
-                nudgeBox.classList.toggle('hidden', receivedNudges.length === 0);
-                nudgeList.innerHTML = receivedNudges.map(n => `
-                    <div class="bg-white rounded-2xl p-3.5 border border-amber-200/80 flex items-start justify-between gap-2">
-                        <div class="space-y-0.5 min-w-0">
-                            <div class="text-xs font-bold text-amber-900">${escapeHtml(n.fromName || '好友')}</div>
-                            <div class="text-xs text-slate-700">${escapeHtml(n.message || '')}</div>
-                        </div>
-                        <button onclick="dismissNudge('${n.id}')" class="text-[11px] font-bold text-amber-700 hover:underline shrink-0">已讀</button>
-                    </div>
-                `).join('');
-            }
-
-            // 3.5 渲染收到的單字挑戰
-            const giftBox = document.getElementById('friends-gifts-box');
-            const giftList = document.getElementById('friends-gifts-list');
-            if (giftBox && giftList) {
-                giftBox.classList.toggle('hidden', receivedGifts.length === 0);
-                giftList.innerHTML = receivedGifts.map(g => {
-                    const count = Array.isArray(g.words) ? g.words.length : 0;
-                    return `
-                        <div class="bg-white rounded-2xl p-3.5 border border-violet-200/80 space-y-2.5">
-                            <div class="flex items-start justify-between gap-2">
-                                <div class="min-w-0">
-                                    <div class="text-xs font-bold text-violet-900">${escapeHtml(g.fromName || '好友')} 傳給你 ${count} 個單字挑戰</div>
-                                    ${g.message ? `<div class="text-xs text-slate-600 mt-0.5">「${escapeHtml(g.message)}」</div>` : ''}
-                                </div>
-                                <button onclick="dismissGift('${g.id}')" class="text-[11px] font-bold text-slate-400 hover:text-rose-600 shrink-0">刪除</button>
-                            </div>
-                            <div class="flex flex-wrap gap-1.5">
-                                ${(g.words || []).map(w => `<span class="px-2 py-0.5 rounded-full bg-violet-50 text-violet-800 border border-violet-200/60 text-[10px] font-bold font-jp">${escapeHtml(w.jp)}</span>`).join('')}
-                            </div>
-                            <div class="flex items-center gap-2 pt-1">
-                                <button onclick="startGiftChallenge('${g.id}')" class="flex-1 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold transition">▷ 開始挑戰</button>
-                                <button onclick="importGiftWordsToDeck('${g.id}')" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">＋ 收錄</button>
-                            </div>
-                        </div>`;
-                }).join('');
-            }
-
-            // 3.8 渲染本週好友挑戰排行榜
-            const lbWeekEl = document.getElementById('leaderboard-week-label');
-            const lbListEl = document.getElementById('friends-leaderboard-list');
-            const currentWeekKey = getWeekKey();
-            if (lbWeekEl) lbWeekEl.textContent = `本週 (${currentWeekKey})`;
-            if (lbListEl) {
-                const myProfile = {
-                    code: myFriendCode,
-                    name: `${currentUser.displayName || '我'} (你)`,
-                    weeklyScore: ensureWeeklyChallenge().score || 0,
-                    isMe: true
-                };
-                const friendRows = (state.friendCodes || []).map(code => {
-                    const p = friendsProfiles.find(x => x.code === code);
-                    if (!p) return null;
-                    return {
-                        code,
-                        name: p.name || code,
-                        weeklyScore: p.weeklyWeekKey === currentWeekKey ? (p.weeklyScore || 0) : 0,
-                        isMe: false
-                    };
-                }).filter(Boolean);
-                const rows = [myProfile, ...friendRows].sort((a, b) => b.weeklyScore - a.weeklyScore);
-                lbListEl.innerHTML = rows.map((r, idx) => `
-                    <div class="flex items-center justify-between px-3 py-2 rounded-2xl ${r.isMe ? 'bg-slate-900 text-white' : 'bg-slate-50 text-slate-800'}">
-                        <div class="flex items-center gap-2.5 min-w-0">
-                            <span class="w-5 text-center text-xs font-extrabold">${idx + 1}</span>
-                            <span class="text-xs font-bold truncate">${escapeHtml(r.name)}</span>
-                        </div>
-                        <span class="text-xs font-extrabold shrink-0">${r.weeklyScore} 分</span>
-                    </div>`).join('');
-            }
-
-            // 4. 渲染好友打卡狀態列表
-            const today = todayStr();
-            const codes = state.friendCodes || [];
-            document.getElementById('friends-list').innerHTML = codes.length ? codes.map(code => {
-                const p = friendsProfiles.find(x => x.code === code);
-                if (!p) return '';
-                const checkedToday = p.lastCheckIn === today;
-                const safeName = escapeHtml(p.name || '好友').replace(/'/g, "\\'");
-                return `
-                    <div class="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-sm space-y-3">
-                        <div class="flex items-start justify-between gap-2">
-                            <div class="min-w-0">
-                                <div class="font-bold text-slate-900 truncate">${escapeHtml(p.name)}</div>
-                                <div class="text-xs mt-0.5 ${checkedToday ? 'text-emerald-600' : 'text-rose-500'}">${checkedToday ? '✅ 今日已打卡' : '⏳ 尚未打卡'}・🔥 ${p.streak || 0} 天</div>
-                            </div>
-                            <button onclick="removeFriend('${escapeHtml(code)}')" class="text-[10px] font-bold text-slate-400 hover:text-rose-600 shrink-0">移除</button>
-                        </div>
-                        <div class="flex items-center gap-2 pt-1">
-                            <button onclick="openNudgeModal('${escapeHtml(p.uid || '')}', '${safeName}', '${escapeHtml(code)}')" class="flex-1 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">👋 戳一下</button>
-                            <button onclick="openSendWordsModal('${escapeHtml(p.uid || '')}', '${safeName}', '${escapeHtml(code)}')" class="flex-1 py-1.5 rounded-xl bg-violet-50 hover:bg-violet-100 text-violet-800 border border-violet-200/70 text-xs font-bold transition">🎁 送單字</button>
-                        </div>
-                    </div>`;
-            }).join('') : `<div class="col-span-full text-center py-8 text-xs text-slate-400">尚未新增好友</div>`;
+        function deleteDeck(deckId) {
+            const idx = state.decks.findIndex(x => x.id === deckId);
+            if (idx === -1) return;
+            const deck = state.decks[idx];
+            const wc = deck.words?.length || 0;
+            openConfirmModal(
+                '確定刪除單字本？',
+                `即將刪除「${deck.name}」（內含 ${wc} 個單字），刪除後無法復原。`,
+                () => {
+                    const i = state.decks.findIndex(x => x.id === deckId);
+                    if (i === -1) return;
+                    state.decks.splice(i, 1);
+                    persistState();
+                    renderHome();
+                    showToast('已刪除單字本');
+                },
+                '刪除'
+            );
         }
-
-        // ==================== 測驗設定（含方向與隱藏漢字） ====================
-        function updateQuizOptionsVisibility() {
-            const mode = document.querySelector('input[name="quiz-mode"]:checked')?.value || 'choice';
-            const extra = document.getElementById('quiz-extra-options');
-            if (extra) extra.classList.toggle('hidden', mode === 'kana' || mode === 'listening');
-        }
-        function openQuizSetupModal(presetDeckId = null, presetMode = null) {
-            const sel = document.getElementById('quiz-deck-select');
-            sel.innerHTML = `<option value="all">全部單字本</option>` + state.decks.map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('');
-            sel.value = presetDeckId || currentDeckId || 'all';
-            if (presetMode) {
-                const r = document.querySelector(`input[name="quiz-mode"][value="${presetMode}"]`);
-                if (r) r.checked = true;
-            }
-            updateQuizOptionsVisibility();
-            openModal('modal-quiz-setup');
-        }
-        async function startParticleQuizDirect() {
-            const key = requireGeminiKey();
-            if (!key) return;
-            const pool = currentDeckId ? (state.decks.find(d => d.id === currentDeckId)?.words || []) : getAllWords();
-            await startAiParticleQuiz(pool, 10, key);
-        }
-        async function startCustomQuiz() {
-            const deckId = document.getElementById('quiz-deck-select').value;
-            const mode = document.querySelector('input[name="quiz-mode"]:checked').value;
-            const direction = document.querySelector('input[name="quiz-direction"]:checked')?.value || 'jp2zh';
-            const hideKanji = !!document.getElementById('quiz-hide-kanji')?.checked;
-            const count = parseInt(document.getElementById('quiz-count-select').value, 10) || 10;
-            closeModal('modal-quiz-setup');
-
-            let pool = deckId === 'all' ? getAllWords() : (state.decks.find(d => d.id === deckId)?.words || []);
-            pool = pool.filter(w => w.pos !== '句型' && w.pos !== '助詞');
-            if (mode === 'kana') {
-                const hasKanji = /[\u4e00-\u9faf]/;
-                pool = pool.filter(w => w.jp && hasKanji.test(w.jp) && w.kana && w.kana.trim() && w.kana.trim() !== w.jp.trim());
-                if (!pool.length) return showToast('目前範圍沒有「包含漢字」且有假名讀音的單字可測驗');
-            }
-            if (!pool.length) return showToast('目前範圍沒有可測驗的單字');
-            const shuffled = [...pool].sort(() => Math.random() - 0.5).slice(0, count);
-            quizState = { mode, direction, hideKanji, items: shuffled, index: 0, score: 0, answered: false, deckId, wrongItems: [] };
-            showView('quiz');
-            renderQuizQuestion();
-        }
-
-        function getQuizDisplayJp(word, hideKanji) {
-            if (!word) return '';
-            const jp = (word.jp || '').trim();
-            const hasKanji = /[\u4e00-\u9faf]/.test(jp);
-            if (hideKanji && hasKanji && word.kana && word.kana.trim()) {
-                return word.kana.trim();
-            }
-            return jp;
-        }
-
-        async function startAiParticleQuiz(pool, count, key) {
-            const wordsSample = pool.filter(w => w.pos !== '句型' && w.pos !== '助詞').sort(() => Math.random() - 0.5).slice(0, 12).map(w => w.jp).join('、');
-            const grammarSample = pool.filter(w => w.pos === '句型' || w.pos === '助詞').slice(0, 6).map(w => `${w.jp}(${w.meaning})`).join('、');
-            showView('quiz');
-            document.getElementById('quiz-progress-text').textContent = 'AI 出題中...';
-            document.getElementById('quiz-card').innerHTML = `<div class="py-12 text-center space-y-2"><div class="text-2xl animate-bounce">✨</div><div class="text-sm font-bold text-slate-700">正在根據你的單字與文法生成助詞填空題...</div></div>`;
-            try {
-                const prompt = `你是日文老師。請出 ${Math.min(count, 10)} 題「日文助詞填空」選擇題（N5~N4 程度）。
-可參考學生的單字：${wordsSample || '図書館、学校、本、食べる、行く、友達'}
-可參考學生的助詞/句型：${grammarSample || 'に、で、を、へ、は、が'}
-請嚴格只回傳 JSON 陣列格式，每個元素包含：
-{"sentence":"含一個挖空 （　） 的日文句子","translation":"整句中文翻譯","answer":"正確助詞","options":["に","で","を","は"],"explanation":"一句話簡短說明"}`;
-                const data = await callGeminiJson(prompt, key);
-                if (!Array.isArray(data) || !data.length) throw new Error('題目格式錯誤');
-                quizState = { mode: 'particle', items: data, index: 0, score: 0, answered: false, wrongItems: [] };
-                renderQuizQuestion();
-            } catch (e) {
-                showToast('AI 出題失敗：' + e.message);
-                showView('home');
-            }
-        }
-
-        function findWordInState(wordId) {
-            for (const d of state.decks) {
-                const w = (d.words || []).find(x => x.id === wordId);
-                if (w) return { word: w, deckId: d.id };
-            }
-            const g = (state.grammarNotes || []).find(x => x.id === wordId);
-            if (g) return { word: g, deckId: '__STANDALONE__' };
-            return null;
+        function deleteWord(wordId, deckId = currentDeckId) {
+            const list = deckId === '__STANDALONE__' ? (state.grammarNotes || []) : (state.decks.find(x => x.id === deckId)?.words || []);
+            const w = list.find(x => x.id === wordId);
+            const label = w ? (w.pos === '句型' ? (w.formula || w.jp) : w.jp) : '這個項目';
+            openConfirmModal(
+                '確定刪除？',
+                `即將刪除「${label}」，刪除後無法復原。`,
+                () => {
+                    if (deckId === '__STANDALONE__') state.grammarNotes = (state.grammarNotes || []).filter(x => x.id !== wordId);
+                    else { const d = state.decks.find(x => x.id === deckId); if (d) d.words = d.words.filter(x => x.id !== wordId); }
+                    persistState();
+                    if (!document.getElementById('view-grammar').classList.contains('hidden')) openGrammarLibraryView();
+                    else renderWordList();
+                    showToast('已刪除');
+                },
+                '刪除'
+            );
         }
         function toggleWrongItemStar(wordId, btnEl) {
             const found = findWordInState(wordId);
@@ -3146,24 +2833,66 @@
             renderQuizQuestion();
             showToast(`已收藏 ${count} 個錯題`);
         }
-
+        function retryWrongWords() {
+            const wrong = (quizState.wrongItems || []).filter(it => !it.isParticle);
+            if (!wrong.length) return showToast('沒有可重測的錯題');
+            const items = wrong.map(it => {
+                const found = it.id ? findWordInState(it.id) : null;
+                return found ? { ...found.word } : { id: it.id || uid(), jp: it.jp || '', kana: it.kana || '', pos: it.pos || '', meaning: it.meaning || '' };
+            }).sort(() => Math.random() - 0.5);
+            const prevMode = (quizState.mode === 'particle') ? 'choice' : quizState.mode;
+            quizState = {
+                mode: prevMode,
+                direction: quizState.direction || 'jp2zh',
+                hideKanji: !!quizState.hideKanji,
+                items,
+                index: 0,
+                score: 0,
+                answered: false,
+                deckId: quizState.deckId || null,
+                wrongItems: [],
+                isGiftChallenge: false,
+                giftId: null
+            };
+            renderQuizQuestion();
+        }
         function renderQuizQuestion() {
-            const total = quizState.items.length;
+            const total = quizState.items?.length || 0;
+            if (!total) {
+                showView('home');
+                return;
+            }
             if (quizState.index >= total) {
-                const wk = ensureWeeklyChallenge();
-                if (quizState.score > 0) {
-                    wk.score = (wk.score || 0) + (quizState.score || 0);
-                }
                 if (quizState.isGiftChallenge && quizState.giftId) {
                     dismissGift(quizState.giftId);
                     quizState.isGiftChallenge = false;
                 }
                 persistState();
                 const wrongList = quizState.wrongItems || [];
+                const canRetryWords = wrongList.some(it => !it.isParticle);
                 const wrongHtml = wrongList.length ? `
                     <div class="pt-5 border-t border-slate-100 text-left space-y-3">
-                        <div class="flex items-center justify-between"><div class="text-xs font-bold text-rose-600">📝 錯題回顧（${wrongList.length} 題）</div><button onclick="starAllWrongWords()" class="px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-bold">⭐ 全部加星號</button></div>
-                        <div class="space-y-2 max-h-72 overflow-y-auto">${wrongList.map(it => it.isParticle ? `<div class="p-3 rounded-2xl bg-rose-50/40 border border-rose-200 text-xs"><div class="font-bold font-jp">${escapeHtml(it.sentence)}</div><div class="text-emerald-700 font-bold">答案：${escapeHtml(it.answer)}</div></div>` : `<div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between"><div><div class="font-bold font-jp">${escapeHtml(it.jp)} <span class="text-xs font-normal text-slate-500">${escapeHtml(it.kana || '')}</span></div><div class="text-xs text-slate-600">${escapeHtml(it.meaning)}</div></div></div>`).join('')}</div>
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="text-xs font-bold text-rose-600">📝 錯題回顧（${wrongList.length} 題）</div>
+                            <div class="flex items-center gap-1.5">
+                                ${canRetryWords ? `<button onclick="retryWrongWords()" class="px-3 py-1 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold transition">↻ 再測驗錯題</button>` : ''}
+                                <button onclick="starAllWrongWords()" class="px-3 py-1 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold transition">⭐ 全部加星號</button>
+                            </div>
+                        </div>
+                        <div class="space-y-2 max-h-72 overflow-y-auto">${wrongList.map(it => {
+                            if (it.isParticle) {
+                                return `<div class="p-3 rounded-2xl bg-rose-50/40 border border-rose-200 text-xs"><div class="font-bold font-jp">${escapeHtml(it.sentence)}</div><div class="text-emerald-700 font-bold">答案：${escapeHtml(it.answer)}</div></div>`;
+                            }
+                            const found = it.id ? findWordInState(it.id) : null;
+                            const isStarred = !!(found && found.word.starred);
+                            return `<div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+                                <div class="min-w-0">
+                                    <div class="font-bold font-jp">${escapeHtml(it.jp)} <span class="text-xs font-normal text-slate-500">${escapeHtml(it.kana || '')}</span></div>
+                                    <div class="text-xs text-slate-600">${escapeHtml(it.meaning)}</div>
+                                </div>
+                                ${found ? `<button onclick="toggleWrongItemStar('${it.id}', this)" title="加星號收藏" class="p-1.5 rounded-lg shrink-0 transition ${isStarred ? 'text-amber-400' : 'text-slate-300 hover:text-amber-400'}"><svg class="w-4 h-4" fill="${isStarred ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"></path></svg></button>` : ''}
+                            </div>`;
+                        }).join('')}</div>
                     </div>` : `<div class="p-3.5 rounded-2xl bg-emerald-50 text-xs font-bold text-emerald-700">✨ 全部答對！</div>`;
                 document.getElementById('quiz-progress-text').textContent = '完成';
                 document.getElementById('quiz-progress-bar').style.width = '100%';
@@ -3256,6 +2985,33 @@
                         <button onclick="rateWord('${w.id}', 'learning')" class="py-2.5 rounded-xl bg-amber-50 text-amber-700 font-bold text-xs">學習中</button>
                         <button onclick="rateWord('${w.id}', 'mastered')" class="py-2.5 rounded-xl bg-emerald-50 text-emerald-700 font-bold text-xs">已精通</button>
                     </div>`;
+            } else if (quizState.mode === 'typing') {
+                // 打字拼寫模式（中 → 日，漢字/平假名/片假名皆可）
+                const w = quizState.items[quizState.index];
+                const hintChar = (w.kana || w.jp || '').trim().charAt(0);
+                card.innerHTML = `
+                    <div class="text-center space-y-2.5">
+                        <span class="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/70 text-[11px] font-bold">打字拼寫（中 → 日）</span>
+                        <div class="text-2xl sm:text-3xl font-bold text-slate-900 pt-2">${escapeHtml(w.meaning)}</div>
+                        ${w.pos ? `<div class="text-[11px] text-slate-400 font-semibold">${escapeHtml(w.pos)}</div>` : ''}
+                        <div id="typing-hint-text" class="hidden text-xs text-amber-700 font-bold font-jp">💡 提示：開頭是「${escapeHtml(hintChar)}」</div>
+                    </div>
+                    <div class="space-y-2.5">
+                        <input type="text" id="typing-answer-input" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+                               placeholder="輸入日文（漢字、平假名或片假名皆可）"
+                               onkeydown="if(event.key==='Enter'){ event.preventDefault(); if(quizState.answered){ nextQuizQuestion(); } else { checkTypingAnswer(); } }"
+                               class="w-full px-4 py-3.5 rounded-2xl border-2 border-slate-200 focus:border-slate-900 focus:outline-none text-center text-lg font-bold font-jp text-slate-900 transition">
+                        <div id="typing-action-wrap" class="flex items-center gap-2">
+                            <button type="button" onclick="document.getElementById('typing-hint-text').classList.remove('hidden'); document.getElementById('typing-answer-input').focus();" class="px-4 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 text-xs font-bold transition shrink-0">💡 提示首字</button>
+                            <button type="button" onclick="checkTypingAnswer()" class="flex-1 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition">送出答案 (Enter)</button>
+                        </div>
+                    </div>
+                    <div id="typing-feedback" class="hidden p-4 rounded-2xl border text-center space-y-2"></div>
+                    <div id="quiz-next-wrap" class="hidden pt-1 flex items-center justify-between gap-2">
+                        <div id="quiz-level-feedback" class="text-xs font-bold"></div>
+                        <button onclick="nextQuizQuestion()" class="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold ml-auto">下一題 →</button>
+                    </div>`;
+                setTimeout(() => document.getElementById('typing-answer-input')?.focus(), 100);
             } else {
                 // 四選一模式（支援日翻中 / 中翻日 / 隱藏漢字）
                 const w = quizState.items[quizState.index];
@@ -3275,6 +3031,27 @@
                     const cKana = String(cand.kana || cand.jp || '').trim();
                     const tJp = String(target.jp || '').trim();
                     const cJp = String(cand.jp || '').trim();
+
+                    // 2. 日文假名長度與開頭／結尾假名相似度（提升「中文 → 日文」鑑別度）
+                    if (tKana && cKana) {
+                        const kDiff = Math.abs(tKana.length - cKana.length);
+                        if (kDiff === 0) score += 4;
+                        else if (kDiff === 1) score += 2;
+                        if (tKana[0] === cKana[0]) score += 4;
+                        if (tKana.length >= 2 && cKana.length >= 2 && tKana[tKana.length - 1] === cKana[cKana.length - 1]) {
+                            score += 4;
+                        }
+                    }
+
+                    // 3. 共同漢字加分（例如：開く/開ける、見せる/見る、学生/学校）
+                    if (tJp && cJp) {
+                        const tKanji = new Set(tJp.match(/[\u4e00-\u9faf]/g) || []);
+                        const cKanji = new Set(cJp.match(/[\u4e00-\u9faf]/g) || []);
+                        let sharedKanji = 0;
+                        cKanji.forEach(ch => { if (tKanji.has(ch)) sharedKanji++; });
+                        score += Math.min(sharedKanji, 2) * 6;
+                    }
+
                     // 4. 中文意思相近／易混淆評分（特別加強「日文 → 中文」鑑別度）
                     const tMeaning = String(target.meaning || '').trim();
                     const cMeaning = String(cand.meaning || '').trim();
@@ -3410,6 +3187,81 @@
             const lvFbEl = document.getElementById('quiz-level-feedback');
             if (lvFbEl && levelFeedbackHtml) lvFbEl.innerHTML = levelFeedbackHtml;
             document.getElementById('quiz-next-wrap').classList.remove('hidden');
+        }
+        // 正規化假名（將片假名轉為平假名，方便比對平/片假名）
+        function normalizeKanaForCompare(str) {
+            return String(str || '')
+                .replace(/[\s　]+/g, '')
+                .replace(/[\u30a1-\u30f6]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0x60))
+                .trim()
+                .toLowerCase();
+        }
+        function checkTypingAnswer() {
+            if (quizState.answered) return;
+            const inputEl = document.getElementById('typing-answer-input');
+            const rawInput = (inputEl?.value || '').trim();
+            if (!rawInput) return showToast('請先輸入日文答案');
+
+            quizState.answered = true;
+            const w = quizState.items[quizState.index];
+            const cleanInput = rawInput.replace(/[\s　]+/g, '').toLowerCase();
+            const kanaInput = normalizeKanaForCompare(rawInput);
+
+            const targetJp = String(w.jp || '').replace(/[\s　]+/g, '').toLowerCase();
+            const targetKana = normalizeKanaForCompare(w.kana || w.jp || '');
+            const targetJpKana = normalizeKanaForCompare(w.jp || '');
+
+            const isCorrect =
+                (targetJp && cleanInput === targetJp) ||
+                (targetKana && kanaInput === targetKana) ||
+                (targetJpKana && kanaInput === targetJpKana);
+
+            let levelFeedbackHtml = '';
+            const fbEl = document.getElementById('typing-feedback');
+            const speakText = (w.kana || w.jp).replace(/'/g, "\\'");
+
+            if (isCorrect) {
+                quizState.score++;
+                if (inputEl) inputEl.className = 'w-full px-4 py-3.5 rounded-2xl border-2 border-emerald-500 bg-emerald-50 text-center text-lg font-bold font-jp text-emerald-800';
+                if (fbEl) {
+                    fbEl.className = 'p-4 rounded-2xl border border-emerald-200 bg-emerald-50/70 text-center space-y-1.5';
+                    fbEl.innerHTML = `<div class="text-sm font-bold text-emerald-700">✅ 答對了！</div>
+                        <div class="text-base font-bold text-slate-900 font-jp">${escapeHtml(w.jp)} ${w.kana && w.kana !== w.jp ? `<span class="text-sm font-normal text-slate-600">(${escapeHtml(w.kana)})</span>` : ''}
+                        <button onclick="speakJp('${speakText}')" title="聽發音" class="ml-1 p-1 rounded-full bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 inline-flex items-center justify-center"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg></button></div>`;
+                }
+            } else {
+                if (inputEl) inputEl.className = 'w-full px-4 py-3.5 rounded-2xl border-2 border-rose-500 bg-rose-50 text-center text-lg font-bold font-jp text-rose-800';
+                if (fbEl) {
+                    fbEl.className = 'p-4 rounded-2xl border border-rose-200 bg-rose-50/70 text-center space-y-1.5';
+                    fbEl.innerHTML = `<div class="text-sm font-bold text-rose-700">❌ 正確答案是：</div>
+                        <div class="text-base font-bold text-slate-900 font-jp">${escapeHtml(w.jp)} ${w.kana && w.kana !== w.jp ? `<span class="text-sm font-normal text-slate-600">(${escapeHtml(w.kana)})</span>` : ''}
+                        <button onclick="speakJp('${speakText}')" title="聽發音" class="ml-1 p-1 rounded-full bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 inline-flex items-center justify-center"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg></button></div>`;
+                }
+                if (!Array.isArray(quizState.wrongItems)) quizState.wrongItems = [];
+                if (w) quizState.wrongItems.push({ id: w.id || '', jp: w.jp || '', kana: w.kana || '', meaning: w.meaning || '' });
+            }
+
+            if (w && w.id) {
+                const found = findWordInState(w.id);
+                if (found) {
+                    const prev = getWordLevel(found.word);
+                    let next = prev;
+                    if (isCorrect) { if (prev === 'new' || prev === 'weak') next = 'learning'; else if (prev === 'learning') next = 'mastered'; }
+                    else { if (prev === 'mastered') next = 'learning'; else next = 'weak'; }
+                    found.word.level = next;
+                    const labelMap = { weak: '生疏', learning: '學習中', mastered: '已精通' };
+                    levelFeedbackHtml = `<span class="${next === 'mastered' ? 'text-emerald-600' : (next === 'learning' ? 'text-amber-600' : 'text-rose-600')}">熟練度 → ${labelMap[next]}</span>`;
+                }
+            }
+            if (inputEl) inputEl.readOnly = true;
+            document.getElementById('typing-action-wrap')?.classList.add('hidden');
+            if (fbEl) fbEl.classList.remove('hidden');
+            recordDailyActivity('reviewed');
+            persistState();
+            const lvFbEl = document.getElementById('quiz-level-feedback');
+            if (lvFbEl && levelFeedbackHtml) lvFbEl.innerHTML = levelFeedbackHtml;
+            document.getElementById('quiz-next-wrap')?.classList.remove('hidden');
+            speakJp(w.kana || w.jp);
         }
         function answerParticle(btn, selected, answer) {
             if (quizState.answered) return;
@@ -3816,7 +3668,7 @@
         function saveSettings() { localStorage.setItem('gemini_api_key', document.getElementById('input-gemini-key').value.trim()); closeModal('modal-settings'); showToast('設定已儲存'); }
 
         Object.assign(window, {
-            showView, openModal, closeModal, dailyCheckIn, openReviewReportModal, changeReportMonth,
+            showView, openModal, closeModal, openConfirmModal, confirmExitQuiz, dailyCheckIn, openReviewReportModal, changeReportMonth,
             openStatusWordsView, setStatusWordsFilter, renderStatusWordsList, setWordLevelDirect, startStatusQuiz,
             openDeckModal, saveDeck, deleteDeck, openDeck,
             openWordModal, saveWord, toggleStarWord, deleteWord, toggleGrammarFields, checkDuplicateWord,
@@ -3830,8 +3682,8 @@
             openNudgeModal, setNudgePreset, confirmSendNudge, dismissNudge, clearAllNudges, requestNotificationPermission, toggleNotificationPermission,
             openSendWordsModal, toggleSendWordSelection, renderSendWordsPicker, confirmSendWordsToFriend, startGiftChallenge, dismissGift, importGiftWordsToDeck,
             openQuizSetupModal, updateQuizOptionsVisibility, startParticleQuizDirect, startCustomQuiz,
-            answerChoice, answerParticle, rateWord, nextQuizQuestion,
-            toggleWrongItemStar, starAllWrongWords,
+            answerChoice, checkTypingAnswer, answerParticle, rateWord, nextQuizQuestion,
+            toggleWrongItemStar, starAllWrongWords, retryWrongWords,
             autoFillWordWithAi, generateAiExample,
             openTranslateModal, setTranslateDirection, runAiTranslate, quickAddFromTranslate,
             openAskAiModal, setAskAiPreset, runAskAi,
