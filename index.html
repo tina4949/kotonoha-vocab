@@ -1545,7 +1545,7 @@
             // iOS 裝置首次發音時給予靜音鍵提醒
             if (isIosDevice() && !_hasShownIosMuteHint) {
                 _hasShownIosMuteHint = true;
-                showToast('若無聲音，請確認手機左側靜音鍵已關閉', 3500);
+                showToast('若外放無聲音（戴耳機有聲），請關閉手機左側靜音鍵', 4000);
             }
 
             // 停止上一段正在播放的線上語音
@@ -1609,7 +1609,7 @@
                     u.onend = () => { window._currentUtterance = null; };
                     u.onerror = () => {
                         window._currentUtterance = null;
-                        if (isIosDevice()) showToast('若無聲音，請確認手機左側靜音鍵已關閉', 3500);
+                        if (isIosDevice()) showToast('若外放無聲音（戴耳機有聲），請關閉手機左側靜音鍵', 4000);
                     };
                     synth.speak(u);
                     if (synth.paused) synth.resume();
@@ -2080,7 +2080,7 @@
                 const lv = getWordLevel(w);
                 const [lvTxt, lvCls] = lvMap[lv] || lvMap.new;
                 const isSelected = selectedWordIds.has(w.id);
-                const speakText = (w.kana || w.jp || '').replace(/'/g, "\\'");
+                const speakText = (w.jp || w.kana || '').replace(/'/g, "\\'");
                 return `
                     <div onclick="handleWordCardClick('${w.id}')" onmousedown="startWordLongPress('${w.id}')" onmouseup="cancelWordLongPress()" onmouseleave="cancelWordLongPress()" ontouchstart="startWordLongPress('${w.id}')" ontouchend="cancelWordLongPress()" ontouchmove="cancelWordLongPress()"
                          class="bg-white rounded-2xl p-4 border ${isSelected ? 'border-sky-500 ring-2 ring-sky-200' : 'border-slate-200/80'} shadow-sm transition space-y-1.5">
@@ -2920,6 +2920,7 @@
                 const w = quizState.items[quizState.index];
                 const all = getAllWords().filter(x => x.id !== w.id && x.kana && x.kana.trim() && x.kana.trim() !== w.kana.trim() && x.pos !== '句型' && x.pos !== '助詞');
                 const opts = [w, ...all.sort(() => Math.random() - 0.5).slice(0, 3)].sort(() => Math.random() - 0.5);
+                const speakText = (w.jp || w.kana).replace(/'/g, "\\'");
                 card.innerHTML = `
                     <div class="text-center space-y-2">
                         <span class="px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200/70 text-[11px] font-bold">漢字讀音</span>
@@ -2948,7 +2949,7 @@
                     </div>
                     <div class="grid grid-cols-1 gap-2.5">${opts.map(opt => `<button onclick="answerChoice(this, ${opt.id === w.id})" data-correct="${opt.id === w.id}" class="quiz-opt w-full p-3.5 rounded-2xl border border-slate-200 hover:bg-slate-50 text-sm font-medium text-slate-800 transition text-left">${escapeHtml(opt.meaning)}</button>`).join('')}</div>
                     <div id="quiz-next-wrap" class="hidden pt-2 flex items-center justify-between gap-2"><div id="quiz-level-feedback" class="text-xs font-bold"></div><button onclick="nextQuizQuestion()" class="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold ml-auto">下一題 →</button></div>`;
-                setTimeout(() => speakJp(w.kana || w.jp), 200);
+                setTimeout(() => speakJp(w.jp || w.kana), 200);
             } else if (quizState.mode === 'particle') {
                 const q = quizState.items[quizState.index];
                 const opts = [...(q.options || [])].sort(() => Math.random() - 0.5);
@@ -2966,11 +2967,11 @@
                 const frontHtml = isZh2Jp
                     ? `<div class="text-2xl sm:text-3xl font-bold text-slate-900">${escapeHtml(w.meaning)}</div>`
                     : `<div class="text-3xl font-bold text-slate-900 font-jp">${escapeHtml(displayJp)}</div>
-                       <button onclick="speakJp('${escapeHtml(w.kana || w.jp).replace(/'/g, "\\'")}')" class="px-3 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-xs text-slate-700 inline-flex items-center gap-1 transition"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg><span>發音</span></button>`;
+                       <button onclick="speakJp('${escapeHtml(w.jp || w.kana).replace(/'/g, "\\'")}')" class="px-3 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-xs text-slate-700 inline-flex items-center gap-1 transition"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg><span>發音</span></button>`;
                 const backHtml = isZh2Jp
                     ? `<div class="text-2xl font-bold text-slate-900 font-jp">${escapeHtml(hideKanji ? displayJp : w.jp)}</div>
                        ${(!hideKanji && w.kana && w.kana !== w.jp) ? `<div class="text-sm text-slate-500 font-jp">${escapeHtml(w.kana)}</div>` : ''}
-                       <button onclick="speakJp('${escapeHtml(w.kana || w.jp).replace(/'/g, "\\'")}')" class="mt-1 px-3 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-xs text-slate-700 inline-flex items-center gap-1 transition"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg><span>發音</span></button>
+                       <button onclick="speakJp('${escapeHtml(w.jp || w.kana).replace(/'/g, "\\'")}')" class="mt-1 px-3 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-xs text-slate-700 inline-flex items-center gap-1 transition"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg><span>發音</span></button>
                        ${hideKanji && w.jp !== displayJp ? `<div class="text-xs text-slate-400 font-jp pt-1">漢字：${escapeHtml(w.jp)}</div>` : ''}`
                     : `${(!hideKanji && w.kana) ? `<div class="text-sm text-slate-500 font-jp">${escapeHtml(w.kana)}</div>` : ''}
                        ${hideKanji && w.jp !== displayJp ? `<div class="text-xs text-slate-400 font-jp">漢字：${escapeHtml(w.jp)}</div>` : ''}
@@ -3125,7 +3126,7 @@
                 }
                 const opts = [w, ...distractors].sort(() => Math.random() - 0.5);
                 const displayJp = getQuizDisplayJp(w, hideKanji);
-                const speakText = (w.kana || w.jp).replace(/'/g, "\\'");
+                const speakText = (w.jp || w.kana).replace(/'/g, "\\'");
 
                 const questionHtml = isZh2Jp
                     ? `<div class="text-2xl sm:text-3xl font-bold text-slate-900 pt-1">${escapeHtml(w.meaning)}</div>`
@@ -3158,7 +3159,7 @@
                         <button onclick="nextQuizQuestion()" class="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold ml-auto">下一題 →</button>
                     </div>`;
                 if (!isZh2Jp) {
-                    setTimeout(() => speakJp(w.kana || w.jp), 200);
+                    setTimeout(() => speakJp(w.jp || w.kana), 200);
                 }
             }
         }
@@ -3226,7 +3227,7 @@
 
             let levelFeedbackHtml = '';
             const fbEl = document.getElementById('typing-feedback');
-            const speakText = (w.kana || w.jp).replace(/'/g, "\\'");
+            const speakText = (w.jp || w.kana).replace(/'/g, "\\'");
 
             if (isCorrect) {
                 quizState.score++;
@@ -3269,7 +3270,7 @@
             const lvFbEl = document.getElementById('quiz-level-feedback');
             if (lvFbEl && levelFeedbackHtml) lvFbEl.innerHTML = levelFeedbackHtml;
             document.getElementById('quiz-next-wrap')?.classList.remove('hidden');
-            speakJp(w.kana || w.jp);
+            speakJp(w.jp || w.kana);
         }
         function answerParticle(btn, selected, answer) {
             if (quizState.answered) return;
