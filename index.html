@@ -1060,6 +1060,7 @@
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, setPersistence, browserLocalPersistence } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import { getFirestore, doc, setDoc, onSnapshot, collection, addDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { getMessaging, getToken, onMessage } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-messaging.js";
 
         const DEFAULT_FIREBASE_CONFIG = {
             apiKey: "AIzaSyAXFZevRaJu8pODdXJSBCdJuxBtLikdeoI",
@@ -1070,8 +1071,9 @@
             appId: "1:654891936007:web:81eaa7060bdc34d8e67da2",
             measurementId: "G-QC03SHM72R"
         };
+        const FCM_VAPID_KEY = "BNarA7nv4zr8a_giIG1q81VewP_jWMFHRE6MNXadi4GfwcPBDCCv3oC9reYqYy4LGmqcJO72txehdqksYcHx5dY";
 
-        let fbApp = null, fbAuth = null, fbDb = null;
+        let fbApp = null, fbAuth = null, fbDb = null, fbMessaging = null;
         let currentUser = null;
         let unsubscribeVault = null;
 
@@ -1697,6 +1699,14 @@
                 fbApp = initializeApp(DEFAULT_FIREBASE_CONFIG);
                 fbAuth = getAuth(fbApp);
                 fbDb = getFirestore(fbApp);
+                try {
+                    fbMessaging = getMessaging(fbApp);
+                    onMessage(fbMessaging, (payload) => {
+                        const title = payload?.notification?.title || '井鹿背單字';
+                        const body = payload?.notification?.body || '你有新的學習提醒！';
+                        showToast(`${title}：${body}`, 4500);
+                    });
+                } catch (e) {}
                 setPersistence(fbAuth, browserLocalPersistence).catch(() => {});
                 onAuthStateChanged(fbAuth, async (user) => {
                     detachAllUserListeners();
@@ -2568,10 +2578,31 @@
             } catch (e) { showToast('出題失敗：' + e.message); }
         }
 
-        // ==================== 好友共學與 PWA 通知 ====================
+        // ==================== 好友共學與 PWA / FCM 背景推播通知 ====================
         function registerServiceWorker() {
             if ('serviceWorker' in navigator) {
                 navigator.serviceWorker.register('./sw.js').catch(() => {});
+            }
+        }
+        async function registerFcmToken() {
+            if (!fbMessaging || !fbDb || !currentUser || currentUser.isAnonymous) return null;
+            if (!('Notification' in window) || Notification.permission !== 'granted') return null;
+            try {
+                const swReg = await navigator.serviceWorker.ready;
+                const token = await getToken(fbMessaging, {
+                    vapidKey: FCM_VAPID_KEY,
+                    serviceWorkerRegistration: swReg
+                });
+                if (token) {
+                    await setDoc(doc(fbDb, 'friend_profiles', currentUser.uid), {
+                        fcmToken: token,
+                        fcmUpdatedAt: Date.now()
+                    }, { merge: true });
+                }
+                return token;
+            } catch (e) {
+                console.warn('FCM token error:', e);
+                return null;
             }
         }
         function updateNotifyButtonUI() {
@@ -2588,7 +2619,12 @@
             if (!('Notification' in window)) return showToast('目前瀏覽器不支援通知');
             const perm = await Notification.requestPermission();
             updateNotifyButtonUI();
-            showToast(perm === 'granted' ? '已開啟提醒通知！' : '未允許通知權限');
+            if (perm === 'granted') {
+                await registerFcmToken();
+                showToast('已開啟提醒通知！');
+            } else {
+                showToast('未允許通知權限');
+            }
         }
         function updateNudgeBadge() {
             const badge = document.getElementById('friends-nudge-badge');
@@ -2621,6 +2657,9 @@
             const fcEl = document.getElementById('my-friend-code');
             if (fcEl) fcEl.textContent = myFriendCode;
             syncMyFriendProfile();
+            if ('Notification' in window && Notification.permission === 'granted') {
+                registerFcmToken();
+            }
             unsubscribeFriends = onSnapshot(collection(fbDb, 'friend_profiles'), snap => {
                 friendsProfiles = snap.docs.map(d => d.data());
                 if (!document.getElementById('view-friends').classList.contains('hidden')) renderFriendsView();
