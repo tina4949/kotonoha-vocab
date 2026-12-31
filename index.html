@@ -2863,6 +2863,14 @@
                 return;
             }
             if (quizState.index >= total) {
+                // 將本次測驗答對的題數累加至本週好友排行榜積分
+                if (quizState.score > 0) {
+                    const wk = getWeekKey();
+                    if (!state.weeklyChallenge || state.weeklyChallenge.weekKey !== wk) {
+                        state.weeklyChallenge = { weekKey: wk, score: 0 };
+                    }
+                    state.weeklyChallenge.score = (state.weeklyChallenge.score || 0) + quizState.score;
+                }
                 if (quizState.isGiftChallenge && quizState.giftId) {
                     dismissGift(quizState.giftId);
                     quizState.isGiftChallenge = false;
