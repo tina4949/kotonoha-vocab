@@ -2098,6 +2098,7 @@
                             </div>
                             <div class="flex items-center gap-1 shrink-0" onclick="event.stopPropagation()">
                                 <button onclick="speakJp('${speakText}')" title="發音" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100">🔊</button>
+                                <a href="https://www.gavo.t.u-tokyo.ac.jp/ojad/search/index/word:${encodeURIComponent(w.jp || w.kana || '')}" target="_blank" rel="noopener noreferrer" title="在 OJAD 查詢高低音調與真人發音" class="px-1.5 py-1 rounded-lg text-[10px] font-bold text-slate-500 hover:text-slate-900 hover:bg-slate-100 border border-slate-200/80 transition">OJAD</a>
                                 <button onclick="toggleStarWord('${w.id}')" title="收藏" class="p-1.5 rounded-lg ${w.starred ? 'text-amber-400' : 'text-slate-300 hover:text-amber-400'}">★</button>
                                 <button onclick="openMoveWordModal('${w.id}', '${currentDeckId}')" title="移動" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">⇄</button>
                                 <button onclick="openWordModal('${w.id}')" title="編輯" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">✎</button>
